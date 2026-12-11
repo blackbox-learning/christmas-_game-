@@ -12,6 +12,7 @@ import {
 import { hintEl, initUI, showError, showRoom, updateHUD } from "./ui.js";
 import {
   buildWorld,
+  loadMapData,
   renderScene,
   renderer,
   scene,
@@ -20,6 +21,7 @@ import {
 } from "./world.js";
 
 let phase = "lobby";
+loadMapData().catch((err) => console.error(err));
 
 initUI({
   initialRoom: getSessionState().room,
@@ -31,7 +33,7 @@ initUI({
       roomCode,
       onInit: (m) => {
         showRoom(m.room);
-        buildWorld(m.w, m.h, m.obstacles);
+        buildWorld();
       },
       onError: (err) => {
         showError(err);

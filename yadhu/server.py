@@ -113,7 +113,6 @@ async def ws_endpoint(ws: WebSocket):
             "room": room.code,
             "w": GAME_MAP.width,
             "h": GAME_MAP.height,
-            "obstacles": GAME_MAP.obstacles,
         })
     )
     try:
