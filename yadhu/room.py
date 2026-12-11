@@ -118,7 +118,12 @@ class Room:
                 speed = self.cfg.speed * (self.cfg.holder_slow if self.gift["holder"] == i else 1.0)
                 p["x"] += p["dx"] * speed * dt
                 p["y"] += p["dy"] * speed * dt
-                resolve_player_bounds_and_obstacles(p, self.game_map, self.cfg.player_radius)
+                resolve_player_bounds_and_obstacles(
+                    p,
+                    self.game_map,
+                    self.cfg.player_radius,
+                    iterations=self.cfg.collision_iterations,
+                )
 
         if phase == "countdown" and now >= game["until"]:
             game["phase"] = "playing"

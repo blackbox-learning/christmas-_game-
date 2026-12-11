@@ -12,10 +12,12 @@ MAP_DATA_PATH = STATIC_DIR / "map.json"
 class GameConfig:
     """Tunable gameplay and server timing parameters."""
 
-    # Movement & simulation
-    speed: float = 220.0          # map units per second
+    # Movement & simulation (tuned for 6000x4000 map: ~31-38s crossing)
+    speed: float = 190.0          # map units per second
     tick_hz: int = 20             # server updates per second
     player_radius: float = 10.0   # player collision radius
+    spatial_cell_size: int = 200  # uniform spatial grid cell size
+    collision_iterations: int = 3 # solver passes to prevent corner snagging
 
     # Gift & steal rules
     pick_radius: float = 30.0     # distance to pick up a dropped gift
@@ -25,7 +27,7 @@ class GameConfig:
 
     # Rounds, scoring & lifecycle
     rounds: int = 5
-    round_s: int = 120            # seconds per round
+    round_s: int = 180            # 3 minutes per round on the bigger map
     countdown_s: int = 5
     result_s: int = 7
     win_points: int = 10
