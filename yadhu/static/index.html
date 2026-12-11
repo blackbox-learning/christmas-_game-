@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+  body { margin: 0; overflow: hidden; background: #000; }
+    #hint { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+          color: #fff; font: 24px sans-serif; background: rgba(0,0,0,.45); cursor: pointer; text-align: center; }
+    #hud { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); color: #fff;
+         font: 20px sans-serif; text-shadow: 0 0 4px #000; pointer-events: none;
+         white-space: pre-line; text-align: center; }
+    #center { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+            color: #fff; font: 700 48px sans-serif; text-shadow: 0 0 8px #000; pointer-events: none;
+            white-space: pre-line; text-align: center; }
+    #board { position: fixed; top: 12px; right: 12px; color: #fff; font: 16px sans-serif; background: rgba(0,0,0,.4);
+           padding: 8px 12px; border-radius: 8px; pointer-events: none; white-space: pre; min-width: 140px; }
+      #home { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column;
+          align-items: center; justify-content: center; gap: 14px; color: #fff; font-family: sans-serif;
+          background: linear-gradient(#0b1d2e, #2b5d8a 70%, #cfe6f7); }
+  #home h1 { font-size: 64px; margin: 0 0 10px; letter-spacing: 4px; text-shadow: 0 4px 12px #000; }
+  #home input { font-size: 20px; padding: 10px 14px; border-radius: 8px; border: 0; width: 240px; text-align: center; }
+  #home button { font-size: 22px; padding: 12px 40px; border-radius: 10px; border: 0;
+                 background: #e63946; color: #fff; cursor: pointer; }
+  #home button:hover { background: #ff4d5a; }
+  #home button.link { background: none; font-size: 16px; text-decoration: underline; padding: 4px; }
+  #how { display: none; max-width: 420px; background: rgba(0,0,0,.4); padding: 12px 18px;
+         border-radius: 10px; line-height: 1.5; font-size: 16px; }
+  #home .row { display: flex; gap: 10px; align-items: center; }
+  #homeMsg { color: #ffd166; min-height: 22px; font-size: 18px; }
+  #roomTag { position: fixed; top: 12px; left: 12px; color: #fff; font: 18px sans-serif;
+             background: rgba(0,0,0,.4); padding: 6px 10px; border-radius: 8px; pointer-events: none; }
+</style>
+<script type="importmap">{"imports":{"three":"/static/vendor/three.module.js"}}</script>
+</head>
+<body>
+  <div id="home">
+  <h1>🎁 GIFT CHASE</h1>
+  <input id="nameInput" maxlength="12" placeholder="Your name" autocomplete="off">
+    <button id="createBtn">Create room</button>
+  <div class="row">
+    <input id="codeInput" maxlength="4" placeholder="CODE" style="width:110px;text-transform:uppercase">
+    <button id="joinBtn">Join</button>
+  </div>
+  <div id="homeMsg"></div>
+  <button class="link" id="howBtn">How to play</button>
+  <div id="how">
+    A golden gift drops far away. Find the beam, grab the gift, and keep it. Touch the holder to steal it.<br>
+    Whoever holds it when the round ends wins the round. Hold it for 10 seconds to earn a bonus point.<br><br>
+    <b>W A S D</b> move · <b>Mouse</b> look · <b>Q / E</b> turn · <b>Enter</b> start the game · <b>Esc</b> free the mouse
+  </div>
+  </div>
+  <div id="hint">Click to play<br><small>WASD move · mouse look · Q/E turn · Esc frees the mouse</small></div>
+  <div id="hud"></div>
+  <div id="center"></div>
+  <div id="board"></div>
+  <div id="roomTag"></div>
+<script type="module">
+import * as THREE from "three";
+
+const S = 0.1;            // map units -> 3D units
+const INTERP_MS = 100;
+let name = "Player";
+const token = sessionStorage.getItem("token") || (Math.random().toString(36).slice(2) + Date.now().toString(36));
+sessionStorage.setItem("token", token);
+let room = sessionStorage.getItem("room") || "";
+let wantCreate = false;
+
+let ws = { readyState: 0 }, offline = true, playing = false;   // placeholder until you press a button
+function connect() {
+  const q = wantCreate ? "&create=1" : "&room=" + encodeURIComponent(room);
+  ws = new WebSocket(`ws://${location.host}/ws?name=${encodeURIComponent(name)}&token=${token}${q}`);
+  ws.onopen = () => { offline = false; lastSent = ""; };
+  ws.onmessage = onMsg;
+  ws.onclose = () => { offline = true; if (playing) setTimeout(connect, 1000); };
+}
+
+// ---------- home screen ----------
+const home = document.getElementById("home");
+const nameInput = document.getElementById("nameInput");
+const codeInput = document.getElementById("codeInput");
+const homeMsg = document.getElementById("homeMsg");
+const roomTag = document.getElementById("roomTag");
+nameInput.value = localStorage.getItem("name") || "";
+codeInput.value = room;                                  // after a refresh, your last room is filled in
+
+function enter(create) {
+  name = nameInput.value.trim() || "Player";
+  localStorage.setItem("name", name);
+  const code = codeInput.value.trim().toUpperCase();
+  if (!create && code.length !== 4) { homeMsg.textContent = "Enter the 4-letter room code."; return; }
+  wantCreate = create;
+  if (!create) room = code;
+  homeMsg.textContent = "";
+  home.style.display = "none";
+  playing = true;
+  connect();
+  renderer.domElement.requestPointerLock();
+}
+document.getElementById("createBtn").onclick = () => enter(true);
+document.getElementById("joinBtn").onclick = () => enter(false);
+nameInput.addEventListener("keydown", e => {
+  e.stopPropagation();                                   // typing shouldn't move the player
+  if (e.code === "Enter") codeInput.focus();
+});
+codeInput.addEventListener("keydown", e => {
+  e.stopPropagation();
+  if (e.code === "Enter") enter(false);
+});
+document.getElementById("howBtn").onclick = () => {
+  const h = document.getElementById("how");
+  h.style.display = h.style.display === "block" ? "none" : "block";
+};
+// ---------- scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xbfd9ee);
+scene.fog = new THREE.Fog(0xbfd9ee, 60, 160);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 400);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.0));
+const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+sun.position.set(50, 100, 30);
+scene.add(sun);
+addEventListener("resize", () => {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+});
+
+let built = false;
+function buildWorld(w, h, obstacles) {
+  const W = w * S, H = h * S;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshLambertMaterial({ color: 0xf2f7fb }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(W / 2, 0, H / 2);
+  scene.add(ground);
+  const grid = new THREE.GridHelper(W, 40, 0x9bb8d3, 0xc9dcec);
+  grid.scale.z = H / W;
+  grid.position.set(W / 2, 0.02, H / 2);
+  scene.add(grid);
+  const colors = [0x8a5a44, 0x7a6a5a, 0x9a6a50];
+  obstacles.forEach(([ox, oy, bw, bh], i) => {
+    const height = 5 + (i % 3) * 1.5;
+    const house = new THREE.Mesh(
+      new THREE.BoxGeometry(bw * S, height, bh * S),
+      new THREE.MeshLambertMaterial({ color: colors[i % 3] })
+    );
+    house.position.set((ox + bw / 2) * S, height / 2, (oy + bh / 2) * S);
+    scene.add(house);
+  });
+}
+
+// ---------- players ----------
+const meshes = new Map();
+function makeLabel(text) {
+  const c = document.createElement("canvas"); c.width = 256; c.height = 64;
+  const x = c.getContext("2d");
+  x.font = "bold 36px sans-serif"; x.textAlign = "center";
+  x.lineWidth = 6; x.strokeStyle = "#000"; x.fillStyle = "#fff";
+  x.strokeText(text, 128, 44); x.fillText(text, 128, 44);
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+  spr.scale.set(4, 1, 1); spr.position.y = 3.6;
+  return spr;
+}
+function makePlayer(name, color) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.8, 1.2, 4, 12), new THREE.MeshLambertMaterial({ color }));
+  body.position.y = 1.4;
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.6), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+  nose.position.set(0, 1.8, 0.9);        // shows which way you face
+  g.add(body, nose, makeLabel(name));
+  scene.add(g);
+  return { group: g };
+}
+
+// ---------- gift ----------
+const gift = new THREE.Group();
+const box = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 1.6),
+  new THREE.MeshLambertMaterial({ color: 0xffcc33, emissive: 0x553300 }));
+const ribbonMat = new THREE.MeshLambertMaterial({ color: 0xcc2233 });
+const ribbonA = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.7, 0.3), ribbonMat);
+const ribbonB = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.7, 1.7), ribbonMat);
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 120, 16, 1, true),
+  new THREE.MeshBasicMaterial({ color: 0xffdd55, transparent: true, opacity: 0.35,
+                                side: THREE.DoubleSide, depthWrite: false, fog: false }));
+beam.position.y = 60;
+box.add(ribbonA, ribbonB);
+gift.add(box, beam);
+scene.add(gift);
+const hud = document.getElementById("hud");
+const center = document.getElementById("center");
+const board = document.getElementById("board");
+let phase = "lobby";
+const mmss = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+
+// ---------- network + smoothing ----------
+let me = null;
+const snaps = [];
+function onMsg(e) {
+  const m = JSON.parse(e.data);
+    if (m.error) {                                         // wrong code, full room, or the room closed
+    playing = false; room = ""; sessionStorage.removeItem("room");
+    roomTag.textContent = "";
+    homeMsg.textContent = m.error;
+    home.style.display = "flex";
+    document.exitPointerLock();
+    return;
+  }
+  if (m.you) {
+    me = m.you; room = m.room; wantCreate = false;
+    sessionStorage.setItem("room", room);
+    roomTag.textContent = "Room: " + room;
+    if (!built) { buildWorld(m.w, m.h, m.obstacles); built = true; }
+    return;
+  }
+  snaps.push({ t: performance.now(), p: m.p, g: m.g, s: m.s, h: m.h });
+  if (snaps.length > 30) snaps.shift();
+};
+function sample() {
+  if (!snaps.length) return [];
+  const rt = performance.now() - INTERP_MS;
+  let a = snaps[0], b = snaps[0];
+  for (let i = 0; i < snaps.length; i++) {
+    if (snaps[i].t <= rt) { a = snaps[i]; b = snaps[i + 1] || snaps[i]; }
+  }
+  const k = b.t === a.t ? 0 : Math.min(1, Math.max(0, (rt - a.t) / (b.t - a.t)));
+  const prev = new Map(a.p.map(r => [r[0], r]));
+  return b.p.map(([id, x, y, n, c]) => {
+    const q = prev.get(id);
+    return { id, name: n, color: c, x: q ? q[1] + (x - q[1]) * k : x, z: q ? q[2] + (y - q[2]) * k : y };
+  });
+}
+
+// ---------- input ----------
+let yaw = 0, pitch = 0.5;
+const keys = new Set();
+addEventListener("keydown", e => keys.add(e.code));
+addEventListener("keyup", e => keys.delete(e.code));
+addEventListener("blur", () => keys.clear());
+addEventListener("keydown", e => {
+  if (e.code === "Enter" && (phase === "lobby" || phase === "game_over") && ws.readyState === 1)
+    ws.send(JSON.stringify({ start: 1 }));
+});
+
+const hint = document.getElementById("hint");
+hint.onclick = () => renderer.domElement.requestPointerLock();
+document.addEventListener("pointerlockchange", () => {
+  const locked = document.pointerLockElement === renderer.domElement;
+  hint.style.display = locked ? "none" : "flex";
+  if (!locked) keys.clear();
+});
+addEventListener("mousemove", e => {
+  if (document.pointerLockElement !== renderer.domElement) return;
+  yaw -= e.movementX * 0.0025;
+  pitch = Math.min(1.2, Math.max(0.1, pitch + e.movementY * 0.0025));
+});
+
+// every 50ms: turn keys + camera angle into a world direction and send it if it changed
+let lastSent = "";
+setInterval(() => {
+  const f = (keys.has("KeyW") ? 1 : 0) - (keys.has("KeyS") ? 1 : 0);
+  const r = (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0);
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw);      // the way the camera faces, on the ground
+  let dx = fx * f - fz * r, dz = fz * f + fx * r;
+  const len = Math.hypot(dx, dz);
+  if (len > 1) { dx /= len; dz /= len; }
+  const s = JSON.stringify({ dx: +dx.toFixed(2), dy: +dz.toFixed(2) });
+  if (s !== lastSent && ws.readyState === 1) { ws.send(s); lastSent = s; }
+}, 50);
+
+// ---------- render loop ----------
+let prevTime = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - prevTime) / 1000); prevTime = now;
+  yaw += ((keys.has("KeyQ") ? 1 : 0) - (keys.has("KeyE") ? 1 : 0)) * dt * 2;
+
+  const seen = new Set();
+  for (const p of sample()) {
+    seen.add(p.id);
+    let m = meshes.get(p.id);
+    if (!m) { m = makePlayer(p.name, p.color); meshes.set(p.id, m); }
+    const x = p.x * S, z = p.z * S;
+    if (m.lx !== undefined) {
+      const vx = x - m.lx, vz = z - m.lz;
+      if (Math.hypot(vx, vz) > 0.001) {            // turn toward where we're moving
+        let d = Math.atan2(vx, vz) - m.group.rotation.y;
+        d = Math.atan2(Math.sin(d), Math.cos(d));
+        m.group.rotation.y += d * Math.min(1, dt * 12);
+      }
+    }
+    m.lx = x; m.lz = z;
+    m.group.position.set(x, 0, z);
+  }
+  for (const [id, m] of meshes) if (!seen.has(id)) { scene.remove(m.group); meshes.delete(id); }
+
+  const gs = snaps.length ? snaps[snaps.length - 1] : null;
+  if (gs) {
+  
+    const [gx, gy, holderId, prot] = gs.g;
+    const [ph, round, total, left, msg, scoreList] = gs.s;
+    const isHost = gs.h === me;
+    phase = ph;
+    const t = performance.now() / 1000;
+    const hm = holderId ? meshes.get(holderId) : null;
+    gift.visible = ph !== "lobby" && ph !== "game_over";
+    if (hm) {                                   // carried: floats above the holder's head
+      gift.position.set(hm.group.position.x, 4.8 + Math.sin(t * 4) * 0.2, hm.group.position.z);
+      beam.visible = false;
+    } else {                                    // on the ground: beam shows from anywhere
+      gift.position.set(gx * S, 1.2 + Math.sin(t * 2) * 0.3, gy * S);
+      beam.visible = true;
+    }
+    box.rotation.y = t;
+    box.visible = !prot || Math.floor(t * 8) % 2 === 0;   // flashes while protected
+
+    const holderName = (gs.p.find(r => r[0] === holderId) || [])[3];
+    const giftLine = !holderId ? "The gift is on the ground. Find the beam!"
+                   : holderId === me ? "YOU have the gift! Run!"
+                   : holderName + " has the gift";
+    hud.textContent = ph === "playing" ? `Round ${round}/${total}  ·  ${mmss(left)}\n${giftLine}` : "";
+
+    if (ph === "lobby") center.textContent = `Room ${room}\n` + (isHost ? "Press Enter to start" : "Waiting for the host to start...");
+    else if (ph === "countdown") center.textContent = `Round ${round}\n${Math.max(1, left)}`;
+    else if (ph === "round_end") center.textContent = msg + `\n${round >= total ? "Final results" : "Next round"} in ${Math.max(1, left)}`;
+    else if (ph === "game_over") {
+      const top = scoreList[0], tie = scoreList[1] && top && scoreList[1][1] === top[1];
+      center.textContent = (!top ? "" : tie ? "It's a tie!" : `${top[0]} wins!`)  + (isHost ? "\nPress Enter to play again" : "\nWaiting for the host...");
+    } else center.textContent = "";
+
+    board.textContent = "Scores\n" + scoreList.map(([n, p, id]) => `${id === me ? "▶ " : ""}${n}: ${p}`).join("\n");
+  }
+  if (playing && offline) center.textContent = "Connection lost\nReconnecting...";
+
+  const mine = meshes.get(me);
+  if (mine) {
+    const dist = 14;
+    camera.position.set(
+      mine.group.position.x + Math.sin(yaw) * Math.cos(pitch) * dist,
+      2 + Math.sin(pitch) * dist,
+      mine.group.position.z + Math.cos(yaw) * Math.cos(pitch) * dist
+    );
+    camera.lookAt(mine.group.position.x, 2, mine.group.position.z);
+  }
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
