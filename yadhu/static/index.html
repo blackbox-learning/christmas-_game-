@@ -37,6 +37,10 @@
   .qualityRow button.qopt.active { background: #2b8a57; }
   #perfStats { position: fixed; bottom: 10px; left: 12px; color: #b7d7f7; font: 12px monospace;
                background: rgba(0,0,0,.55); padding: 4px 8px; border-radius: 6px; pointer-events: none; display: none; }
+  #minimap { position: fixed; bottom: 14px; right: 14px; width: 210px; height: 140px;
+             border-radius: 10px; border: 2px solid rgba(180,220,255,.35);
+             background: rgba(11,22,36,.78); box-shadow: 0 4px 16px rgba(0,0,0,.45);
+             pointer-events: none; display: none; }
 </style>
 <script type="importmap">{"imports":{"three":"/static/vendor/three.module.js"}}</script>
 </head>
@@ -58,8 +62,8 @@
   <div id="homeMsg"></div>
   <button class="link" id="howBtn">How to play</button>
   <div id="how">
-    A golden gift drops far away. Find the beam, grab the gift, and keep it. Touch the holder to steal it.<br>
-    Whoever holds it when the round ends wins the round. Hold it for 10 seconds to earn a bonus point.<br><br>
+    Watch Santa's sleigh drop the golden gift into the snowy valley, then follow the shrinking aurora search zone on your minimap and in the sky.<br>
+    Get close to reveal the gift, grab it, and keep it! Touch the holder to steal it. Whoever holds it when the round ends wins (+10), plus +1 every 10s held.<br><br>
     <b>W A S D</b> move · <b>Mouse</b> look · <b>Q / E</b> turn · <b>Enter</b> start · <b>F3</b> render stats · <b>Esc</b> free the mouse
   </div>
   </div>
@@ -71,6 +75,7 @@
     <div id="roomTag"></div>
     <button id="qualityBtn" title="Cycle Graphics Quality (Esc to unlock mouse)">Quality: Medium</button>
   </div>
+  <canvas id="minimap" width="210" height="140"></canvas>
   <div id="perfStats"></div>
   <script type="module" src="/static/js/main.js"></script>
 </body>

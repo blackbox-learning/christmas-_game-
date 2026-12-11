@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CAMERA_DIST, QUALITY_PRESETS, SCALE, getSavedQuality } from "./config.js";
 import { createGablePrism, createGableRoofSlabs, mergeGeometries, placeGeo, tintGeometry } from "./geometry.js";
+import { createSantaSleigh } from "./sleigh.js";
 
 export const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 renderer.setSize(innerWidth, innerHeight);
@@ -122,14 +123,24 @@ export function getRenderStats() {
 }
 
 let mapPromise = null;
+let loadedMap = null;
 export function loadMapData() {
   if (!mapPromise) {
-    mapPromise = fetch("/static/map.json").then((r) => {
-      if (!r.ok) throw new Error(`Failed to load map.json (${r.status})`);
-      return r.json();
-    });
+    mapPromise = fetch("/static/map.json")
+      .then((r) => {
+        if (!r.ok) throw new Error(`Failed to load map.json (${r.status})`);
+        return r.json();
+      })
+      .then((m) => {
+        loadedMap = m;
+        return m;
+      });
   }
   return mapPromise;
+}
+
+export function getLoadedMap() {
+  return loadedMap;
 }
 
 function hash2d(x, z) {
@@ -746,6 +757,7 @@ function registerCameraColliders(map) {
   }
 }
 
+let sleighController = null;
 let built = false;
 
 export async function buildWorld() {
@@ -758,10 +770,11 @@ export async function buildWorld() {
   buildVillageStructures(map);
   buildInstancedProps(map);
   initSnowParticles();
+  sleighController = createSantaSleigh(scene, snowSystem.material.map);
   applyQuality(currentQuality);
 }
 
-// ---------- gift & holder visuals ----------
+// ---------- gift, aurora search zone & holder pulse ----------
 const gift = new THREE.Group();
 const box = new THREE.Mesh(
   new THREE.BoxGeometry(1.4, 1.4, 1.4),
@@ -770,25 +783,13 @@ const box = new THREE.Mesh(
 const ribbonMat = new THREE.MeshLambertMaterial({ color: 0xcc2233 });
 const ribbonA = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 0.28), ribbonMat);
 const ribbonB = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.5, 1.5), ribbonMat);
-const beam = new THREE.Mesh(
-  new THREE.CylinderGeometry(1.0, 1.0, 180, 16, 1, true),
-  new THREE.MeshBasicMaterial({
-    color: 0xffdd55,
-    transparent: true,
-    opacity: 0.32,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-    fog: false,
-  })
-);
-beam.position.y = 90;
 
 const holderGlow = new THREE.Sprite(
   new THREE.SpriteMaterial({
     map: createSnowflakeTexture(),
     color: 0xffd25a,
     transparent: true,
-    opacity: 0.75,
+    opacity: 0.78,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     fog: false,
@@ -812,10 +813,107 @@ holderRing.visible = false;
 scene.add(holderRing);
 
 box.add(ribbonA, ribbonB);
-gift.add(box, beam, holderGlow);
+gift.add(box, holderGlow);
 scene.add(gift);
 
-// Holder sparkle trail (lightweight Points pool)
+// Aurora search zone (translucent shimmering curtain + ground ring)
+const auroraMat = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+  blending: THREE.AdditiveBlending,
+  fog: false,
+  uniforms: {
+    uTime: { value: 0 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform float uTime;
+    varying vec2 vUv;
+    void main() {
+      float wave = 0.65 + 0.35 * sin(vUv.x * 25.13 + uTime * 1.8) * cos(vUv.x * 12.56 - uTime * 1.1);
+      float vert = pow(1.0 - vUv.y, 1.7) * smoothstep(0.0, 0.08, vUv.y);
+      vec3 col = mix(vec3(0.22, 0.92, 0.72), vec3(1.0, 0.84, 0.36), vUv.y * 0.6 + 0.15 * sin(uTime + vUv.x * 12.0));
+      gl_FragColor = vec4(col, vert * wave * 0.34);
+    }
+  `,
+});
+const auroraCurtain = new THREE.Mesh(
+  new THREE.CylinderGeometry(1, 1, 28, 48, 1, true),
+  auroraMat
+);
+auroraCurtain.position.y = 14;
+
+const auroraRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.955, 1.0, 48),
+  new THREE.MeshBasicMaterial({
+    color: 0x52f2b8,
+    transparent: true,
+    opacity: 0.65,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  })
+);
+auroraRing.rotation.x = -Math.PI / 2;
+auroraRing.position.y = 0.08;
+
+const auroraGroup = new THREE.Group();
+auroraGroup.add(auroraCurtain, auroraRing);
+auroraGroup.visible = false;
+scene.add(auroraGroup);
+
+let zoneCurX = 0;
+let zoneCurZ = 0;
+let zoneCurR = 0;
+
+// Periodic holder pulse beacon (3D expanding ring + brief sky flare)
+const pulseRingMat = new THREE.MeshBasicMaterial({
+  color: 0xffd966,
+  transparent: true,
+  opacity: 0,
+  side: THREE.DoubleSide,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  fog: false,
+});
+const pulseRing = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.0, 36), pulseRingMat);
+pulseRing.rotation.x = -Math.PI / 2;
+pulseRing.position.y = 0.12;
+pulseRing.visible = false;
+
+const pulseFlareMat = new THREE.MeshBasicMaterial({
+  color: 0xffe27a,
+  transparent: true,
+  opacity: 0,
+  side: THREE.DoubleSide,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  fog: false,
+});
+const pulseFlare = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.35, 1.4, 75, 14, 1, true),
+  pulseFlareMat
+);
+pulseFlare.position.y = 37.5;
+pulseFlare.visible = false;
+scene.add(pulseRing, pulseFlare);
+
+let lastPulseSeq = 0;
+let pulseAge = 99;
+let pulseLocalMs = 0;
+
+export function getLastPulseTimeMs() {
+  return pulseLocalMs;
+}
+
+// Holder & close-range gift sparkle trail (lightweight Points pool)
 const SPARKLE_COUNT = 72;
 const sparklePos = new Float32Array(SPARKLE_COUNT * 3);
 const sparkleLife = new Float32Array(SPARKLE_COUNT);
@@ -846,17 +944,73 @@ let sparkleEmitAccum = 0;
 
 export function updateGift(gs, meshes, timeSec, dt = 0.016) {
   const [gx, gy, holderId, prot] = gs.g;
-  const ph = gs.s[0];
+  const [ph, round] = gs.s;
   const hm = holderId ? meshes.get(holderId) : null;
-  const active = ph !== "lobby" && ph !== "game_over";
-  gift.visible = active;
+  const isPlaying = ph === "playing";
 
-  if (hm && active) {
+  if (sleighController) {
+    sleighController.update(ph, round, gs.sl, dt);
+  }
+
+  // Search zone aurora when unheld
+  if (isPlaying && !holderId && gs.z) {
+    const [zx, zy, zr] = gs.z;
+    const tx = zx * SCALE;
+    const tz = zy * SCALE;
+    const tr = zr * SCALE;
+    if (!auroraGroup.visible) {
+      zoneCurX = tx;
+      zoneCurZ = tz;
+      zoneCurR = tr;
+    } else {
+      const k = Math.min(1, dt * 4);
+      zoneCurX += (tx - zoneCurX) * k;
+      zoneCurZ += (tz - zoneCurZ) * k;
+      zoneCurR += (tr - zoneCurR) * k;
+    }
+    auroraGroup.visible = true;
+    auroraGroup.position.set(zoneCurX, 0, zoneCurZ);
+    auroraGroup.scale.set(zoneCurR, 1, zoneCurR);
+    auroraMat.uniforms.uTime.value = timeSec;
+  } else {
+    auroraGroup.visible = false;
+  }
+
+  // Holder pulse ping
+  if (isPlaying && holderId && gs.pu && gs.pu[0] !== lastPulseSeq) {
+    lastPulseSeq = gs.pu[0];
+    pulseAge = 0;
+    pulseLocalMs = performance.now();
+    const px = gs.pu[1] * SCALE;
+    const pz = gs.pu[2] * SCALE;
+    pulseRing.position.set(px, 0.12, pz);
+    pulseFlare.position.set(px, 37.5, pz);
+  }
+  if (ph !== "playing") {
+    lastPulseSeq = 0;
+    pulseAge = 99;
+  }
+  if (pulseAge < 2.4) {
+    pulseAge += dt;
+    const u = Math.min(1, pulseAge / 2.4);
+    const fade = Math.pow(1 - u, 1.5);
+    pulseRing.visible = true;
+    pulseRing.scale.setScalar(2 + u * 65);
+    pulseRingMat.opacity = fade * 0.85;
+    pulseFlare.visible = true;
+    pulseFlareMat.opacity = fade * 0.55;
+  } else {
+    pulseRing.visible = false;
+    pulseFlare.visible = false;
+  }
+
+  // Gift visibility: held OR nearby/revealed during playing
+  if (hm && isPlaying) {
     const hx = hm.group.position.x;
     const hz = hm.group.position.z;
     const handY = 2.98 + hm.rig.position.y + Math.sin(timeSec * 4) * 0.06;
+    gift.visible = true;
     gift.position.set(hx, handY, hz);
-    beam.visible = false;
     holderGlow.visible = true;
     holderGlow.scale.setScalar(4.2 + Math.sin(timeSec * 5) * 0.4);
 
@@ -878,10 +1032,31 @@ export function updateGift(gs, meshes, timeSec, dt = 0.016) {
       sparkleLife[sparkleIdx] = 0.85;
       sparkleIdx = (sparkleIdx + 1) % SPARKLE_COUNT;
     }
+  } else if (isPlaying && gx !== null && gy !== null) {
+    const gwx = gx * SCALE;
+    const gwz = gy * SCALE;
+    const gyPos = 1.2 + Math.sin(timeSec * 2) * 0.3;
+    gift.visible = true;
+    gift.position.set(gwx, gyPos, gwz);
+    holderGlow.visible = true;
+    holderGlow.scale.setScalar(5.0 + Math.sin(timeSec * 4) * 0.6);
+    holderRing.visible = false;
+
+    sparkleEmitAccum += dt * 18;
+    while (sparkleEmitAccum >= 1) {
+      sparkleEmitAccum -= 1;
+      const i3 = sparkleIdx * 3;
+      sparklePos[i3] = gwx + (Math.random() - 0.5) * 1.6;
+      sparklePos[i3 + 1] = gyPos + (Math.random() - 0.3) * 1.0;
+      sparklePos[i3 + 2] = gwz + (Math.random() - 0.5) * 1.6;
+      sparkleVel[i3] = (Math.random() - 0.5) * 0.5;
+      sparkleVel[i3 + 1] = 0.7 + Math.random() * 1.0;
+      sparkleVel[i3 + 2] = (Math.random() - 0.5) * 0.5;
+      sparkleLife[sparkleIdx] = 0.9;
+      sparkleIdx = (sparkleIdx + 1) % SPARKLE_COUNT;
+    }
   } else {
-    gift.position.set(gx * SCALE, 1.2 + Math.sin(timeSec * 2) * 0.3, gy * SCALE);
-    beam.visible = active;
-    holderGlow.visible = active;
+    gift.visible = false;
     holderRing.visible = false;
   }
 

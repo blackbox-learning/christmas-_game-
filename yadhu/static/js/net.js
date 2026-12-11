@@ -46,7 +46,16 @@ function openSocket() {
       handlers.onInit(m);
       return;
     }
-    snaps.push({ t: performance.now(), p: m.p, g: m.g, s: m.s, h: m.h });
+    snaps.push({
+      t: performance.now(),
+      p: m.p,
+      g: m.g,
+      s: m.s,
+      h: m.h,
+      sl: m.sl || null,
+      z: m.z || null,
+      pu: m.pu || null,
+    });
     if (snaps.length > 30) snaps.shift();
   };
   ws.onclose = () => {
