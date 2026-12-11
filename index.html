@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Christmas Games</title>
+<meta name="description" content="Christmas games made by our students.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>">
+
+<!-- =====================================================================
+     HOW TO ADD A GAME
+
+     1. Put the student's game in its own folder inside "games":
+          games/snowball-fight/index.html
+
+     2. Copy this block into the GAMES list below and change the words:
+
+          {
+            title: "Snowball Fight",
+            by:    "Student name",
+            link:  "games/snowball-fight/index.html",
+          },
+
+     Two more lines you can add to any game (both optional):
+            about:   "Dodge the snowballs for 60 seconds.",
+            picture: "games/snowball-fight/cover.png",
+
+     "link" can also be a full web address starting with https://
+     Keep the comma after every closing }
+     ===================================================================== -->
+<script>
+const GAMES = [
+
+
+
+];
+</script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Londrina+Solid:wght@400;900&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --night: #10293f;
+    --dusk: #3b7390;
+    --brick: #8a2c33;
+    --brick-line: #7c252d;
+    --cream: #fbf3e1;
+    --glow: #ffd36b;
+    --glass-dark: #22384b;
+    --pine: #1d5a4a;
+    --snow: #f3f8fb;
+    --display: "Londrina Solid", "Arial Narrow", Impact, sans-serif;
+    --body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: clip;
+    background: linear-gradient(var(--night), var(--dusk)) no-repeat var(--night);
+    color: var(--cream);
+    font: 1.0625rem/1.45 var(--body);
+  }
+
+  /* Rooftop sign */
+  .sign { position: relative; z-index: 1; padding: clamp(2rem, 6vw, 4rem) 1rem 0; text-align: center; }
+  h1 {
+    margin: 0;
+    font: 900 min((100vw - 2rem) / 6.9, 9rem)/.86 var(--display);
+    color: var(--glow);
+    text-shadow: 0 .035em 0 #b3652b, 0 0 .45em rgb(255 211 107 / .35);
+  }
+  .struts {
+    height: clamp(14px, 2.4vw, 26px);
+    width: min(84vw, 52rem);
+    margin: .5rem auto 0;
+    background: repeating-linear-gradient(90deg, #0b1d2d 0 4px, transparent 4px 44px);
+  }
+
+  /* House */
+  .house {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    width: min(100% - 2rem, 68rem);
+    margin-inline: auto;
+    background-color: var(--brick);
+    background-image:
+      repeating-linear-gradient(0deg, transparent 0 18px, var(--brick-line) 18px 20px),
+      repeating-linear-gradient(90deg, transparent 0 46px, var(--brick-line) 46px 48px);
+  }
+  .ledge {
+    position: relative;
+    margin-inline: -.75rem;
+    height: 44px;
+    background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='44'><path fill='%23f3f8fb' d='M0 0H240V22C228 22 226 32 214 32S200 20 186 20 172 40 156 40 142 24 126 24 112 34 98 34 84 20 68 20 54 42 38 42 22 22 0 22Z'/></svg>") repeat-x 0 0 / 240px 44px;
+  }
+  .lights { position: absolute; inset: 30px .75rem auto; height: 60px; }
+  .lights::before, .lights::after { content: ""; position: absolute; inset: 0; background: repeat-x 0 0 / 200px 60px; }
+  .lights::before {
+    background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='60'><path d='M0 6Q100 62 200 6' fill='none' stroke='%232b1014' stroke-width='2.5'/><ellipse cx='40' cy='32' rx='6' ry='9' fill='%23ffd36b'/><ellipse cx='130' cy='39' rx='6' ry='9' fill='%237fd0c0'/></svg>");
+  }
+  .lights::after {
+    background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='60'><ellipse cx='85' cy='41' rx='6' ry='9' fill='%23ff8d6b'/><ellipse cx='170' cy='26' rx='6' ry='9' fill='%23f3f8fb'/></svg>");
+  }
+
+  .intro {
+    margin: 4.25rem auto 0;
+    padding-inline: 1rem;
+    max-width: 34rem;
+    text-align: center;
+    font-size: 1.25rem;
+    text-wrap: balance;
+  }
+
+  /* Windows */
+  .windows {
+    list-style: none;
+    margin: 0;
+    padding: clamp(1.75rem, 4vw, 3rem) clamp(1rem, 5vw, 3.5rem);
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(1.75rem, 4vw, 3rem) clamp(1.25rem, 4vw, 3rem);
+    align-items: start;
+  }
+  @media (max-width: 60rem) { .windows { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+  .window { display: block; color: inherit; text-decoration: none; }
+  .frame {
+    aspect-ratio: 5 / 6;
+    display: grid;
+    grid-template: 27% minmax(0, 1fr) / 1fr 1fr;
+    gap: 6px;
+    padding: 9px;
+    background: var(--cream);
+    border-radius: 50% 50% 0 0 / 24% 24% 0 0;
+    overflow: hidden;
+  }
+  .pane { background: var(--glass-dark); overflow: hidden; }
+  .pane:nth-child(1) { border-top-left-radius: 100% 90%; }
+  .pane:nth-child(2) { border-top-right-radius: 100% 90%; }
+  .pane:nth-child(3) { grid-column: 1 / -1; min-height: 0; }
+  .sill {
+    height: 16px;
+    margin: 0 -9px;
+    background: linear-gradient(var(--snow) 60%, #cfdde5 60%);
+    border-radius: 9px 9px 3px 3px;
+  }
+
+  @media (max-width: 40rem) { .windows { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sill { margin-inline: -5px; } }
+
+  .lit .frame { box-shadow: 0 0 2.75rem rgb(255 211 107 / .4); transition: box-shadow .25s; }
+  .lit .pane {
+    background: var(--glow);
+    animation: light-up .5s calc(.25s + var(--i) * .14s) backwards;
+  }
+  .lit .pane svg, .lit .pane img { display: block; width: 100%; height: 100%; }
+  .lit .pane img { object-fit: cover; }
+  .lit .pane svg { padding: 6% 0 0; transition: transform .25s; transform-origin: 50% 100%; }
+  @keyframes light-up { from { background: var(--glass-dark); } }
+
+  .name {
+    display: block;
+    margin-top: .8rem;
+    font: 400 clamp(1.4rem, 2.6vw, 1.75rem)/1.05 var(--display);
+    overflow-wrap: anywhere;
+  }
+  .by { display: block; margin-top: .25rem; font-weight: 700; color: var(--glow); }
+  .about { display: block; margin-top: .35rem; font-size: 1rem; }
+
+  .window:hover .frame { box-shadow: 0 0 4.5rem rgb(255 211 107 / .8); }
+  .window:hover .pane svg { transform: scale(1.08); }
+  .window:hover .name { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+  .window:focus-visible { outline: 4px solid var(--snow); outline-offset: 10px; border-radius: 4px; }
+
+  /* Front door and snowy ground */
+  .door { display: block; width: clamp(7rem, 16vw, 9.5rem); margin: auto auto 0; }
+  .ground {
+    position: relative;
+    z-index: 2;
+    height: 5rem;
+    margin-top: -1.1rem;
+    background: var(--snow);
+    border-radius: 50% 50% 0 0 / 1.6rem 1.6rem 0 0;
+  }
+  .trees { position: absolute; z-index: -1; bottom: 2.4rem; width: 15rem; }
+  .trees.left { right: calc(50% + 33rem); }
+  .trees.right { left: calc(50% + 33rem); transform: scaleX(-1); }
+
+  #snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .lights::before { animation: twinkle 2.4s ease-in-out infinite alternate; }
+    .lights::after { animation: twinkle 2.4s -2.4s ease-in-out infinite alternate-reverse; }
+    @keyframes twinkle { 60% { opacity: 1; } to { opacity: .55; } }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lit .pane { animation: none; }
+    .lit .frame, .lit .pane svg { transition: none; }
+    .window:hover .pane svg { transform: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Drawings used for games that have no picture -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="d-tree" viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet">
+    <path fill="#5b3420" d="M44 86h12v14H44z"/>
+    <path fill="#1d5a4a" d="M50 12 70 38H60l18 24H67l19 26H14l19-26H22l18-24H30z"/>
+    <g fill="#c8383f"><circle cx="46" cy="42" r="4"/><circle cx="60" cy="56" r="4"/><circle cx="38" cy="72" r="4"/><circle cx="66" cy="78" r="4"/></g>
+    <path fill="#fff6d8" d="m50 2 3 7 7 .5-5.500 4.500 2 7-6.500-4-6.500 4 2-7L40 9.500 47 9z"/>
+  </symbol>
+  <symbol id="d-snowman" viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet">
+    <circle cx="50" cy="78" r="26" fill="#fff"/><circle cx="50" cy="42" r="17" fill="#fff"/>
+    <path fill="#22384b" d="M38 6h24v20h8v5H30v-5h8z"/>
+    <g fill="#22384b"><circle cx="44" cy="39" r="2.200"/><circle cx="56" cy="39" r="2.200"/><circle cx="50" cy="74" r="2.500"/><circle cx="50" cy="86" r="2.500"/></g>
+    <path fill="#e2622b" d="m50 43 15 4-15 3z"/><path fill="#c8383f" d="M34 55q16 8 32 0v7q-16 8-32 0z"/>
+  </symbol>
+  <symbol id="d-gift" viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet">
+    <path fill="#c8383f" d="M18 52h64v48H18z"/><path fill="#a82b33" d="M13 38h74v16H13z"/>
+    <path fill="#fff6d8" d="M44 38h12v62H44z"/>
+    <path fill="none" stroke="#fff6d8" stroke-width="7" d="M50 36C30 36 22 14 36 14c10 0 14 14 14 22 0-8 4-22 14-22 14 0 6 22-14 22z"/>
+  </symbol>
+  <symbol id="d-candle" viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet">
+    <path fill="#e2622b" d="M50 8c14 16 11 30 0 30S36 24 50 8z"/><path fill="#fff6d8" d="M50 20c6 8 5 16 0 16s-6-8 0-16z"/>
+    <path fill="#fbf3e1" d="M40 42h20v46H40z"/><path fill="#c8383f" d="m40 54 20-8v10l-20 8zm0 20 20-8v10l-20 8z"/>
+    <path fill="#1d5a4a" d="M24 100c0-14 12-14 26-14s26 0 26 14z"/>
+  </symbol>
+  <symbol id="d-bauble" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">
+    <path stroke="#5b3420" stroke-width="2" d="M50-40v62"/><path fill="#b3652b" d="M43 20h14v10H43z"/>
+    <circle cx="50" cy="59" r="31" fill="#1d5a4a"/>
+    <path fill="#fff6d8" d="m21 50 9.500 9 9.750-9 9.750 9 9.750-9 9.750 9 9.500-9a31 31 0 0 1 0 18l-9.500 7-9.750-7L50 75l-9.750-7-9.750 7-9.500-7a31 31 0 0 1 0-18z"/>
+  </symbol>
+  <symbol id="d-stocking" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">
+    <path fill="#c8383f" d="M34 16h32v38c0 6 18 8 18 22 0 12-8 18-18 18-18 0-32-12-32-28z"/>
+    <path fill="#1d5a4a" d="M84 76c0 12-8 18-18 18 0-10 6-18 18-18z"/>
+    <rect x="29" y="8" width="42" height="18" rx="6" fill="#fff"/>
+  </symbol>
+</svg>
+
+<header class="sign">
+  <h1>Christmas Games</h1>
+  <div class="struts"></div>
+</header>
+
+<main class="house">
+  <div class="ledge"><div class="lights"></div></div>
+  <p class="intro" id="intro">Made by our students. Choose a lit window to play.</p>
+  <ul class="windows" id="windows"></ul>
+
+  <svg class="door" viewBox="0 0 140 190" aria-hidden="true">
+    <path fill="#fbf3e1" d="M0 190V66a70 66 0 0 1 140 0v124z"/>
+    <path fill="#1d5a4a" d="M12 190V68a58 56 0 0 1 116 0v122z"/>
+    <path fill="none" stroke="#174a3d" stroke-width="4" d="M28 132h84v40H28z"/>
+    <circle cx="70" cy="80" r="26" fill="none" stroke="#4f9a6d" stroke-width="13"/>
+    <g fill="#c8383f"><circle cx="52" cy="62" r="4"/><circle cx="90" cy="64" r="4"/><circle cx="46" cy="86" r="4"/><circle cx="95" cy="86" r="4"/><path d="m70 104-18-9v20zm0 0 18-9v20z"/><circle cx="70" cy="104" r="5"/></g>
+    <circle cx="116" cy="122" r="5" fill="#ffd36b"/>
+  </svg>
+</main>
+
+<div class="ground" aria-hidden="true">
+  <svg class="trees left" viewBox="0 0 240 260"><g id="pines"><path fill="#17463f" d="M70 40 106 110H90l34 56h-18l38 74H-4l38-74H16l34-56H34z"/><path fill="#f3f8fb" d="m70 40 20 39-12-5-8 9-8-9-12 5z"/><path fill="#1d5a4a" d="m178 110 26 50h-12l24 40h-12l28 50h-108l28-50h-12l24-40h-12z"/><path fill="#f3f8fb" d="m178 110 15 28-9-4-6 7-6-7-9 4z"/></g></svg>
+  <svg class="trees right" viewBox="0 0 240 260"><use href="#pines"/></svg>
+</div>
+
+<canvas id="snow" aria-hidden="true"></canvas>
+
+<script>
+(() => {
+  const list = document.getElementById("windows");
+  const intro = document.getElementById("intro");
+  const drawings = ["tree", "snowman", "gift", "candle", "bauble", "stocking"];
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  function drawing(i) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", "#d-" + drawings[i % drawings.length]);
+    svg.setAttribute("aria-hidden", "true");
+    svg.append(use);
+    return svg;
+  }
+
+  function frame() {
+    const box = el("div", "frame");
+    box.append(el("div", "pane"), el("div", "pane"), el("div", "pane"));
+    return box;
+  }
+
+  function litWindow(game, i) {
+    const item = el("li", "lit");
+    item.style.setProperty("--i", i);
+    const link = el("a", "window");
+    link.href = game.link;
+    if (/^https?:/i.test(game.link)) { link.target = "_blank"; link.rel = "noopener"; }
+
+    const box = frame();
+    const pane = box.lastElementChild;
+    if (game.picture) {
+      const img = el("img");
+      img.alt = "";
+      img.onerror = () => img.replaceWith(drawing(i));
+      img.src = game.picture;
+      pane.append(img);
+    } else {
+      pane.append(drawing(i));
+    }
+
+    link.append(box, el("div", "sill"), el("span", "name", game.title));
+    if (game.by) link.append(el("span", "by", "by " + game.by));
+    if (game.about) link.append(el("span", "about", game.about));
+    item.append(link);
+    return item;
+  }
+
+  function darkWindow() {
+    const item = el("li", "dark");
+    item.setAttribute("aria-hidden", "true");
+    item.append(frame(), el("div", "sill"));
+    return item;
+  }
+
+  // If the list above has a typing mistake, GAMES does not exist.
+  const listIsBroken = typeof GAMES === "undefined";
+  const games = listIsBroken ? [] : GAMES.filter(g => g && g.title && g.link);
+
+  if (listIsBroken) {
+    intro.textContent = "The games list in index.html has a typing mistake. Look for a missing comma or quote mark near the last game you added.";
+  } else if (games.length < Object.keys(GAMES).length) {
+    intro.textContent = "One game in index.html is not showing. Check that it has both a title and a link.";
+  } else if (games.length === 0) {
+    intro.textContent = "Made by our students. The first window lights up when the first game is ready.";
+  }
+
+  games.forEach((game, i) => list.append(litWindow(game, i)));
+
+  // Fill the rest of the wall with dark windows, always leaving one for the next game.
+  let columns = 0;
+  function fillWall() {
+    const now = getComputedStyle(list).gridTemplateColumns.split(" ").length;
+    if (now === columns) return;
+    columns = now;
+    list.querySelectorAll(".dark").forEach(n => n.remove());
+    const rows = Math.max(2, Math.ceil((games.length + 1) / columns));
+    for (let n = games.length; n < rows * columns; n++) list.append(darkWindow());
+  }
+  fillWall();
+  addEventListener("resize", fillWall);
+
+  // Snow
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const canvas = document.getElementById("snow");
+  const ctx = canvas.getContext("2d");
+  let flakes = [];
+  function resize() {
+    canvas.width = innerWidth;
+    canvas.height = innerHeight;
+    flakes = Array.from({ length: Math.min(90, Math.round(innerWidth / 14)) }, () => ({
+      x: Math.random() * innerWidth,
+      y: Math.random() * innerHeight,
+      r: 1 + Math.random() * 2,
+      fall: 18 + Math.random() * 32,
+      phase: Math.random() * 6.28,
+    }));
+  }
+  resize();
+  addEventListener("resize", resize);
+
+  let last = performance.now();
+  function snow(time) {
+    const step = Math.min((time - last) / 1000, .1);
+    last = time;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "rgb(243 248 251 / .75)";
+    ctx.beginPath();
+    for (const f of flakes) {
+      f.y += f.fall * step;
+      if (f.y > canvas.height + 4) { f.y = -4; f.x = Math.random() * canvas.width; }
+      const x = f.x + Math.sin(time / 1400 + f.phase) * 12;
+      ctx.moveTo(x + f.r, f.y);
+      ctx.arc(x, f.y, f.r, 0, 6.28);
+    }
+    ctx.fill();
+    requestAnimationFrame(snow);
+  }
+  requestAnimationFrame(snow);
+})();
+</script>
+</body>
+</html>
