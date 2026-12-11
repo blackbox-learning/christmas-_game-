@@ -1,0 +1,1054 @@
+import * as THREE from "three";
+import { CAMERA_DIST, QUALITY_PRESETS, SCALE, getSavedQuality } from "./config.js";
+import { createGablePrism, createGableRoofSlabs, mergeGeometries, placeGeo, tintGeometry } from "./geometry.js";
+
+export const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+export const scene = new THREE.Scene();
+const FOG_COLOR = 0x26384d;
+scene.background = new THREE.Color(FOG_COLOR);
+scene.fog = new THREE.FogExp2(FOG_COLOR, QUALITY_PRESETS.medium.fogDensity);
+
+export const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 950);
+
+// Dusk lighting: cool hemisphere + moonlight directional
+const hemiLight = new THREE.HemisphereLight(0x7394ba, 0x1b2634, 0.78);
+scene.add(hemiLight);
+
+const moonLight = new THREE.DirectionalLight(0xb8d0f2, 0.95);
+moonLight.position.set(160, 240, 110);
+moonLight.shadow.mapSize.set(1024, 1024);
+moonLight.shadow.camera.near = 20;
+moonLight.shadow.camera.far = 420;
+moonLight.shadow.camera.left = -75;
+moonLight.shadow.camera.right = 75;
+moonLight.shadow.camera.top = 75;
+moonLight.shadow.camera.bottom = -75;
+moonLight.shadow.bias = -0.0008;
+scene.add(moonLight);
+scene.add(moonLight.target);
+
+// Dusk sky dome (vertical blue-grey gradient, unaffected by fog)
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  fog: false,
+  uniforms: {
+    uTop: { value: new THREE.Color(0x0b1422) },
+    uMid: { value: new THREE.Color(0x1b2e44) },
+    uHorizon: { value: new THREE.Color(FOG_COLOR) },
+  },
+  vertexShader: `
+    varying vec3 vDir;
+    void main() {
+      vDir = normalize(position);
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }
+  `,
+  fragmentShader: `
+    uniform vec3 uTop;
+    uniform vec3 uMid;
+    uniform vec3 uHorizon;
+    varying vec3 vDir;
+    void main() {
+      float h = clamp(vDir.y, 0.0, 1.0);
+      vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.28, h));
+      col = mix(col, uTop, smoothstep(0.28, 0.85, h));
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `,
+});
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(840, 24, 16), skyMat);
+scene.add(skyDome);
+
+addEventListener("resize", () => {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+});
+
+// ---------- Quality state & dynamic High-tier point lights ----------
+let currentQuality = getSavedQuality();
+const MAX_SNOW = 3500;
+let snowSystem = null;
+let snowPositions = null;
+let snowVelocities = null;
+const extraPropsGroup = new THREE.Group();
+scene.add(extraPropsGroup);
+
+const lampPositions = [];
+const pooledPointLights = [];
+for (let i = 0; i < 3; i++) {
+  const pl = new THREE.PointLight(0xff9b3d, 26, 30, 1.7);
+  pl.visible = false;
+  scene.add(pl);
+  pooledPointLights.push(pl);
+}
+
+export function applyQuality(q) {
+  const key = QUALITY_PRESETS[q] ? q : "medium";
+  currentQuality = key;
+  const preset = QUALITY_PRESETS[key];
+
+  renderer.setPixelRatio(Math.min(devicePixelRatio, preset.maxPixelRatio));
+  renderer.shadowMap.enabled = preset.shadows;
+  moonLight.castShadow = preset.shadows;
+  scene.fog.density = preset.fogDensity;
+  extraPropsGroup.visible = preset.extraProps;
+
+  if (snowSystem) {
+    snowSystem.geometry.setDrawRange(0, preset.snowCount);
+  }
+  for (let i = 0; i < pooledPointLights.length; i++) {
+    pooledPointLights[i].visible = i < preset.pointLights && lampPositions.length > 0;
+  }
+  return key;
+}
+
+export function getQuality() {
+  return currentQuality;
+}
+
+export function getRenderStats() {
+  return {
+    calls: renderer.info.render.calls,
+    triangles: renderer.info.render.triangles,
+    quality: currentQuality,
+  };
+}
+
+let mapPromise = null;
+export function loadMapData() {
+  if (!mapPromise) {
+    mapPromise = fetch("/static/map.json").then((r) => {
+      if (!r.ok) throw new Error(`Failed to load map.json (${r.status})`);
+      return r.json();
+    });
+  }
+  return mapPromise;
+}
+
+function hash2d(x, z) {
+  const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+function createSnowflakeTexture() {
+  const c = document.createElement("canvas");
+  c.width = 32;
+  c.height = 32;
+  const ctx = c.getContext("2d");
+  const grad = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+  grad.addColorStop(0, "rgba(255,255,255,0.95)");
+  grad.addColorStop(0.5, "rgba(220,235,255,0.65)");
+  grad.addColorStop(1, "rgba(220,235,255,0.0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 32, 32);
+  return new THREE.CanvasTexture(c);
+}
+
+function initSnowParticles() {
+  const geo = new THREE.BufferGeometry();
+  snowPositions = new Float32Array(MAX_SNOW * 3);
+  snowVelocities = new Float32Array(MAX_SNOW * 3);
+
+  for (let i = 0; i < MAX_SNOW; i++) {
+    snowPositions[i * 3] = (Math.random() - 0.5) * 110;
+    snowPositions[i * 3 + 1] = Math.random() * 40;
+    snowPositions[i * 3 + 2] = (Math.random() - 0.5) * 110;
+
+    snowVelocities[i * 3] = 1.2 + Math.random() * 1.4;       // gentle wind X
+    snowVelocities[i * 3 + 1] = -(4.5 + Math.random() * 4.0); // fall speed
+    snowVelocities[i * 3 + 2] = 0.5 + Math.random() * 1.1;   // wind Z
+  }
+
+  geo.setAttribute("position", new THREE.BufferAttribute(snowPositions, 3));
+  geo.setDrawRange(0, QUALITY_PRESETS[currentQuality].snowCount);
+
+  const mat = new THREE.PointsMaterial({
+    map: createSnowflakeTexture(),
+    color: 0xeaf4ff,
+    size: 0.45,
+    transparent: true,
+    opacity: 0.8,
+    depthWrite: false,
+    fog: false,
+  });
+  snowSystem = new THREE.Points(geo, mat);
+  snowSystem.frustumCulled = false;
+  scene.add(snowSystem);
+}
+
+function buildGroundAndMountains(map) {
+  const W = map.width * SCALE;
+  const H = map.height * SCALE;
+  const bMinX = (map.bounds ? map.bounds.minX : 160) * SCALE;
+  const bMaxX = (map.bounds ? map.bounds.maxX : map.width - 160) * SCALE;
+  const bMinZ = (map.bounds ? map.bounds.minY : 160) * SCALE;
+  const bMaxZ = (map.bounds ? map.bounds.maxY : map.height - 160) * SCALE;
+
+  // Subdivided ground with flat playable interior and rolling snowy foothills outside bounds
+  const gGeo = new THREE.PlaneGeometry(W + 900, H + 900, 140, 100);
+  gGeo.rotateX(-Math.PI / 2);
+  gGeo.translate(W / 2, 0, H / 2);
+
+  const pos = gGeo.attributes.position;
+  const cols = new Float32Array(pos.count * 3);
+  const cLight = new THREE.Color(0xcbdced);
+  const cDeep = new THREE.Color(0x9cb4cc);
+  const cSlope = new THREE.Color(0x768ca4);
+  const tmp = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const ox = Math.max(0, bMinX - 8 - x, x - (bMaxX + 8));
+    const oz = Math.max(0, bMinZ - 8 - z, z - (bMaxZ + 8));
+    const out = Math.hypot(ox, oz);
+
+    if (out > 0) {
+      const undulate = (Math.sin(x * 0.045) * Math.cos(z * 0.045) + 1) * 0.5;
+      const hill = Math.min(36, out * 0.16 + undulate * Math.min(10, out * 0.12));
+      pos.setY(i, hill);
+    }
+
+    const n = hash2d(Math.round(x * 0.2), Math.round(z * 0.2));
+    tmp.copy(cDeep).lerp(cLight, n);
+    if (out > 15) {
+      tmp.lerp(cSlope, Math.min(0.65, (out - 15) / 140));
+    }
+    cols[i * 3] = tmp.r;
+    cols[i * 3 + 1] = tmp.g;
+    cols[i * 3 + 2] = tmp.b;
+  }
+  gGeo.setAttribute("color", new THREE.BufferAttribute(cols, 3));
+  gGeo.computeVertexNormals();
+
+  const ground = new THREE.Mesh(
+    gGeo,
+    new THREE.MeshLambertMaterial({ vertexColors: true })
+  );
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  // Trodden village paths
+  const pathGeos = [];
+  for (const p of map.paths || []) {
+    const dx = (p.x2 - p.x1) * SCALE;
+    const dz = (p.y2 - p.y1) * SCALE;
+    const len = Math.hypot(dx, dz) + p.width * SCALE * 0.5;
+    const strip = new THREE.PlaneGeometry(len, p.width * SCALE);
+    strip.rotateX(-Math.PI / 2);
+    placeGeo(
+      strip,
+      ((p.x1 + p.x2) / 2) * SCALE,
+      0.03,
+      ((p.y1 + p.y2) / 2) * SCALE,
+      -Math.atan2(dz, dx)
+    );
+    pathGeos.push(strip);
+  }
+  if (pathGeos.length) {
+    const pathMesh = new THREE.Mesh(
+      mergeGeometries(pathGeos),
+      new THREE.MeshLambertMaterial({ color: 0x7e92a8 })
+    );
+    pathMesh.receiveShadow = true;
+    scene.add(pathMesh);
+  }
+
+  // Glossy frozen lake + snowy bank
+  if (map.lake) {
+    const rim = new THREE.Mesh(
+      new THREE.CircleGeometry(1, 36),
+      new THREE.MeshLambertMaterial({ color: 0xb7cde0 })
+    );
+    rim.rotation.x = -Math.PI / 2;
+    rim.scale.set(map.lake.rx * SCALE + 2.2, map.lake.ry * SCALE + 2.2, 1);
+    rim.position.set(map.lake.x * SCALE, 0.02, map.lake.y * SCALE);
+    rim.receiveShadow = true;
+
+    const lake = new THREE.Mesh(
+      new THREE.CircleGeometry(1, 36),
+      new THREE.MeshPhongMaterial({
+        color: 0x5c8fb6,
+        specular: 0xd6eeff,
+        shininess: 95,
+      })
+    );
+    lake.rotation.x = -Math.PI / 2;
+    lake.scale.set(map.lake.rx * SCALE, map.lake.ry * SCALE, 1);
+    lake.position.set(map.lake.x * SCALE, 0.045, map.lake.y * SCALE);
+    lake.receiveShadow = true;
+    scene.add(rim, lake);
+  }
+
+  // Merged two-tier snow-capped mountain ring around the valley
+  const mtnGeos = [];
+  const cRock = new THREE.Color(0x273547);
+  const cSnow = new THREE.Color(0xb6cbe0);
+  const rings = [
+    { count: 42, scaleR: 0.56, scaleZ: 0.60, minH: 48, varH: 34, minRad: 48, varRad: 22 },
+    { count: 34, scaleR: 0.74, scaleZ: 0.78, minH: 95, varH: 55, minRad: 80, varRad: 32 },
+  ];
+  for (const ring of rings) {
+    for (let i = 0; i < ring.count; i++) {
+      const t = (i / ring.count) * Math.PI * 2 + (ring.minH > 60 ? 0.1 : 0);
+      const px = W / 2 + Math.cos(t) * (W * ring.scaleR + (i % 3) * 18);
+      const pz = H / 2 + Math.sin(t) * (H * ring.scaleZ + (i % 2) * 18);
+      const mh = ring.minH + ((i * 17) % 5) * (ring.varH / 4);
+      const mr = ring.minRad + ((i * 11) % 4) * (ring.varRad / 3);
+      const cone = new THREE.ConeGeometry(mr, mh, 6).toNonIndexed();
+      cone.rotateY(i * 0.75);
+      cone.translate(px, mh / 2 - 4, pz);
+
+      const p = cone.attributes.position;
+      const mc = new Float32Array(p.count * 3);
+      for (let v = 0; v < p.count; v++) {
+        const yNorm = Math.max(0, Math.min(1, p.getY(v) / mh));
+        tmp.copy(cRock).lerp(cSnow, yNorm > 0.45 ? (yNorm - 0.45) / 0.55 : 0);
+        mc[v * 3] = tmp.r;
+        mc[v * 3 + 1] = tmp.g;
+        mc[v * 3 + 2] = tmp.b;
+      }
+      cone.setAttribute("color", new THREE.BufferAttribute(mc, 3));
+      mtnGeos.push(cone);
+    }
+  }
+  const mountainMesh = new THREE.Mesh(
+    mergeGeometries(mtnGeos),
+    new THREE.MeshLambertMaterial({ vertexColors: true })
+  );
+  scene.add(mountainMesh);
+}
+
+let millSailsGroup = null;
+
+function buildVillageStructures(map) {
+  const stoneGeos = [];
+  const timberGeos = [];
+  const roofWoodGeos = [];
+  const snowGeos = [];
+  const chimneyGeos = [];
+  const windowGeos = [];
+
+  const woodTints = [0x453026, 0x382820, 0x52392d, 0x312622];
+  const stoneTint = 0x5d6773;
+  const churchStoneTint = 0x6f7a87;
+
+  const addWindow = (wx, wy, wz, w, h, d, rotY = 0) => {
+    windowGeos.push(placeGeo(new THREE.BoxGeometry(w, h, d), wx, wy, wz, rotY));
+  };
+
+  (map.buildings || []).forEach((b, idx) => {
+    const bw = b.w * SCALE;
+    const bd = b.h * SCALE;
+    const h = b.height || 5.8;
+    const cx = (b.x + b.w / 2) * SCALE;
+    const cz = (b.y + b.h / 2) * SCALE;
+
+    if (b.type === "church") {
+      // Stone nave + steep snow-capped gable roof
+      stoneGeos.push(placeGeo(new THREE.BoxGeometry(bw, 7.2, bd), cx, 3.6, cz, 0, churchStoneTint));
+      const naveGable = createGablePrism(bd, 4.4, bw);
+      stoneGeos.push(placeGeo(naveGable, cx, 7.2, cz, Math.PI / 2, churchStoneTint));
+      roofWoodGeos.push(placeGeo(createGableRoofSlabs(bd, 4.4, bw, 0.7, 0.35), cx, 7.1, cz, Math.PI / 2));
+      snowGeos.push(placeGeo(createGableRoofSlabs(bd - 0.1, 4.4, bw - 0.1, 0.75, 0.32), cx, 7.42, cz, Math.PI / 2));
+
+      // Tall steeple & spire
+      const sx = cx - bw * 0.28;
+      stoneGeos.push(placeGeo(new THREE.BoxGeometry(5.6, h, 5.6), sx, h / 2, cz, 0, churchStoneTint));
+      roofWoodGeos.push(placeGeo(new THREE.ConeGeometry(4.4, 8.6, 4), sx, h + 4.3, cz, Math.PI / 4));
+      snowGeos.push(placeGeo(new THREE.ConeGeometry(4.1, 3.0, 4), sx, h + 7.2, cz, Math.PI / 4));
+
+      // Glowing lancet windows
+      for (const zOff of [-bd * 0.51, bd * 0.51]) {
+        for (let k = -1; k <= 1; k++) {
+          addWindow(cx + k * (bw * 0.25), 4.0, cz + zOff, 1.3, 3.2, 0.25);
+        }
+      }
+      for (const xOff of [-2.85, 2.85]) {
+        addWindow(sx + xOff, h - 2.2, cz, 0.25, 2.4, 1.2);
+      }
+      addWindow(sx, h - 2.2, cz + 2.85, 1.2, 2.4, 0.25);
+      addWindow(sx, h - 2.2, cz - 2.85, 1.2, 2.4, 0.25);
+      return;
+    }
+
+    if (b.type === "mill") {
+      const baseH = h * 0.62;
+      const upperH = h * 0.42;
+      stoneGeos.push(placeGeo(new THREE.BoxGeometry(bw, baseH, bd), cx, baseH / 2, cz, 0, stoneTint));
+      timberGeos.push(placeGeo(new THREE.BoxGeometry(bw * 0.82, upperH, bd * 0.82), cx, baseH + upperH / 2, cz, 0, woodTints[0]));
+      roofWoodGeos.push(placeGeo(new THREE.ConeGeometry(bw * 0.64, 4.6, 4), cx, baseH + upperH + 2.3, cz, Math.PI / 4));
+      snowGeos.push(placeGeo(new THREE.ConeGeometry(bw * 0.61, 3.8, 4), cx, baseH + upperH + 2.8, cz, Math.PI / 4));
+
+      addWindow(cx, baseH * 0.55, cz + bd * 0.505, 1.8, 2.0, 0.25);
+      addWindow(cx + bw * 0.415, baseH + upperH * 0.45, cz, 0.25, 1.6, 1.6);
+      addWindow(cx - bw * 0.415, baseH + upperH * 0.45, cz, 0.25, 1.6, 1.6);
+
+      // Rotating wooden windmill sails on the south face
+      millSailsGroup = new THREE.Group();
+      millSailsGroup.position.set(cx, baseH + upperH * 0.55, cz + bd * 0.46);
+      const sailMat = new THREE.MeshLambertMaterial({ color: 0x3b2a20 });
+      const clothMat = new THREE.MeshLambertMaterial({ color: 0xc8d2dc });
+      for (let a = 0; a < 4; a++) {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.45, 7.6, 0.3), sailMat);
+        arm.position.set(0, 3.8, 0);
+        const sail = new THREE.Mesh(new THREE.BoxGeometry(1.7, 5.2, 0.12), clothMat);
+        sail.position.set(0.9, 4.3, 0.05);
+        const pivot = new THREE.Group();
+        pivot.rotation.z = (a * Math.PI) / 2 + 0.35;
+        pivot.add(arm, sail);
+        millSailsGroup.add(pivot);
+      }
+      millSailsGroup.castShadow = true;
+      scene.add(millSailsGroup);
+      return;
+    }
+
+    // Standard Nordic cottage / 2-story house / gatehouse
+    const orientAlongX = bw >= bd;
+    const span = orientAlongX ? bd : bw;
+    const length = orientAlongX ? bw : bd;
+    const rotY = orientAlongX ? Math.PI / 2 : 0;
+
+    const stoneH = b.type === "gatehouse" ? h * 0.68 : 1.2;
+    const wallH = h - stoneH;
+    const roofH = Math.min(4.6, span * 0.34 + 1.2);
+    const woodTint = woodTints[idx % woodTints.length];
+
+    stoneGeos.push(placeGeo(new THREE.BoxGeometry(bw + 0.3, stoneH, bd + 0.3), cx, stoneH / 2, cz, 0, stoneTint));
+    timberGeos.push(placeGeo(new THREE.BoxGeometry(bw, wallH, bd), cx, stoneH + wallH / 2, cz, 0, woodTint));
+
+    // Gable prism & snow-capped steep roof
+    timberGeos.push(placeGeo(createGablePrism(span, roofH, length), cx, h, cz, rotY, woodTint));
+    roofWoodGeos.push(placeGeo(createGableRoofSlabs(span, roofH, length, 0.65, 0.32), cx, h - 0.05, cz, rotY));
+    snowGeos.push(placeGeo(createGableRoofSlabs(span - 0.1, roofH, length - 0.1, 0.7, 0.36), cx, h + 0.28, cz, rotY));
+
+    // Stone chimney + snow cap
+    const chX = cx + (idx % 2 === 0 ? bw * 0.22 : -bw * 0.22);
+    const chZ = cz + (idx % 3 === 0 ? bd * 0.18 : -bd * 0.18);
+    const chH = roofH + 1.8;
+    chimneyGeos.push(placeGeo(new THREE.BoxGeometry(1.4, chH, 1.4), chX, h + chH / 2 - 0.3, chZ));
+    snowGeos.push(placeGeo(new THREE.BoxGeometry(1.6, 0.35, 1.6), chX, h + chH - 0.15, chZ));
+
+    // Warm orange windows on walls
+    const winY = stoneH + wallH * 0.52;
+    const winCountX = bw > 14 ? 2 : 1;
+    for (let k = 0; k < winCountX; k++) {
+      const off = winCountX === 2 ? (k === 0 ? -bw * 0.24 : bw * 0.24) : 0;
+      addWindow(cx + off, winY, cz + bd / 2 + 0.08, 1.5, 1.6, 0.2);
+      addWindow(cx + off, winY, cz - bd / 2 - 0.08, 1.5, 1.6, 0.2);
+    }
+    addWindow(cx + bw / 2 + 0.08, winY, cz, 0.2, 1.6, 1.5);
+    addWindow(cx - bw / 2 - 0.08, winY, cz, 0.2, 1.6, 1.5);
+  });
+
+  // Stone walls & wooden post-and-rail fences
+  for (const w of map.walls || []) {
+    const ww = w.w * SCALE;
+    const wd = w.h * SCALE;
+    const wh = w.height || 2.5;
+    const cx = (w.x + w.w / 2) * SCALE;
+    const cz = (w.y + w.h / 2) * SCALE;
+
+    if (w.type === "fence") {
+      const alongX = ww >= wd;
+      const len = alongX ? ww : wd;
+      const posts = Math.max(2, Math.round(len / 2.6) + 1);
+      for (let i = 0; i < posts; i++) {
+        const t = posts === 1 ? 0 : (i / (posts - 1) - 0.5) * (len - 0.4);
+        const px = cx + (alongX ? t : 0);
+        const pz = cz + (alongX ? 0 : t);
+        timberGeos.push(placeGeo(new THREE.BoxGeometry(0.38, wh, 0.38), px, wh / 2, pz, 0, woodTints[1]));
+      }
+      const railLen = len;
+      const rotY = alongX ? 0 : Math.PI / 2;
+      timberGeos.push(placeGeo(new THREE.BoxGeometry(railLen, 0.22, 0.22), cx, wh * 0.42, cz, rotY, woodTints[0]));
+      timberGeos.push(placeGeo(new THREE.BoxGeometry(railLen, 0.22, 0.22), cx, wh * 0.78, cz, rotY, woodTints[0]));
+    } else {
+      stoneGeos.push(placeGeo(new THREE.BoxGeometry(ww, wh, wd), cx, wh / 2, cz, 0, stoneTint));
+      snowGeos.push(placeGeo(new THREE.BoxGeometry(ww + 0.25, 0.28, wd + 0.25), cx, wh + 0.14, cz));
+    }
+  }
+
+  // Central Square Well
+  for (const lm of map.landmarks || []) {
+    if (lm.type !== "well") continue;
+    const r = lm.r * SCALE;
+    const wx = lm.x * SCALE;
+    const wz = lm.y * SCALE;
+    stoneGeos.push(placeGeo(new THREE.CylinderGeometry(r, r * 1.08, 2.2, 12), wx, 1.1, wz, 0, stoneTint));
+    timberGeos.push(placeGeo(new THREE.BoxGeometry(0.45, 4.4, 0.45), wx - r * 0.72, 2.2, wz, 0, woodTints[0]));
+    timberGeos.push(placeGeo(new THREE.BoxGeometry(0.45, 4.4, 0.45), wx + r * 0.72, 2.2, wz, 0, woodTints[0]));
+    roofWoodGeos.push(placeGeo(new THREE.ConeGeometry(r * 1.35, 2.5, 4), wx, 5.4, wz, Math.PI / 4));
+    snowGeos.push(placeGeo(new THREE.ConeGeometry(r * 1.25, 2.1, 4), wx, 5.75, wz, Math.PI / 4));
+    addWindow(wx, 4.1, wz, 0.55, 0.7, 0.55);
+  }
+
+  const addMerged = (geos, mat, castShadow = true) => {
+    if (!geos.length) return;
+    const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+  };
+
+  addMerged(stoneGeos, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  addMerged(timberGeos, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  addMerged(roofWoodGeos, new THREE.MeshLambertMaterial({ color: 0x31251f }));
+  addMerged(snowGeos, new THREE.MeshLambertMaterial({ color: 0xdbe7f3 }));
+  addMerged(chimneyGeos, new THREE.MeshLambertMaterial({ color: 0x525760 }));
+  addMerged(
+    windowGeos,
+    new THREE.MeshLambertMaterial({
+      color: 0xffb357,
+      emissive: 0xff8c24,
+      emissiveIntensity: 1.3,
+    }),
+    false
+  );
+}
+
+function buildPineVariant(variantIdx) {
+  const configs = [
+    { trunkH: 3.4, tiers: [[2.9, 4.6, 3.8], [2.2, 4.0, 6.2], [1.4, 3.2, 8.2]] },
+    { trunkH: 3.0, tiers: [[3.2, 4.2, 3.5], [2.4, 3.8, 5.7], [1.5, 3.0, 7.6]] },
+    { trunkH: 2.6, tiers: [[2.6, 3.8, 3.1], [1.8, 3.2, 5.1], [1.1, 2.5, 6.8]] },
+  ];
+  const cfg = configs[variantIdx % configs.length];
+  const trunk = new THREE.CylinderGeometry(0.42, 0.68, cfg.trunkH, 6);
+  trunk.translate(0, cfg.trunkH / 2, 0);
+
+  const foliageGeos = [];
+  const snowGeos = [];
+  for (const [rad, h, yCenter] of cfg.tiers) {
+    const f = new THREE.ConeGeometry(rad, h, 7);
+    f.translate(0, yCenter, 0);
+    foliageGeos.push(f);
+
+    const s = new THREE.ConeGeometry(rad * 0.86, h * 0.52, 7);
+    s.translate(0, yCenter + h * 0.27, 0);
+    snowGeos.push(s);
+  }
+  return {
+    trunk,
+    foliage: mergeGeometries(foliageGeos),
+    snow: mergeGeometries(snowGeos),
+  };
+}
+
+function buildInstancedProps(map) {
+  const W = map.width * SCALE;
+  const H = map.height * SCALE;
+
+  // Gather interior + outer forest ring trees
+  const allTrees = (map.trees || []).map((t) => ({
+    x: t.x * SCALE,
+    z: t.y * SCALE,
+    r: t.r * SCALE,
+  }));
+  for (let x = 4; x < W; x += 18) {
+    allTrees.push({ x, z: 6 + (x % 7), r: 2.8 });
+    allTrees.push({ x: x + 6, z: H - 6 - (x % 7), r: 2.8 });
+  }
+  for (let z = 12; z < H - 12; z += 18) {
+    allTrees.push({ x: 6 + (z % 7), z, r: 2.8 });
+    allTrees.push({ x: W - 6 - (z % 7), z: z + 5, r: 2.8 });
+  }
+
+  // Partition across 3 snow-dusted pine variants
+  const buckets = [[], [], []];
+  allTrees.forEach((tp, idx) => buckets[idx % 3].push(tp));
+
+  const trunkMat = new THREE.MeshLambertMaterial({ color: 0x452f21 });
+  const pineMat = new THREE.MeshLambertMaterial({ color: 0x1e3f30 });
+  const snowCapMat = new THREE.MeshLambertMaterial({ color: 0xd4e2f0 });
+  const dummy = new THREE.Object3D();
+
+  buckets.forEach((list, vIdx) => {
+    if (!list.length) return;
+    const variant = buildPineVariant(vIdx);
+    const trunks = new THREE.InstancedMesh(variant.trunk, trunkMat, list.length);
+    const foliages = new THREE.InstancedMesh(variant.foliage, pineMat, list.length);
+    const snows = new THREE.InstancedMesh(variant.snow, snowCapMat, list.length);
+    foliages.castShadow = true;
+    foliages.receiveShadow = true;
+    snows.receiveShadow = true;
+
+    list.forEach((tp, i) => {
+      const s = (tp.r / 2.5) * (0.92 + hash2d(tp.x, tp.z) * 0.22);
+      dummy.position.set(tp.x, 0, tp.z);
+      dummy.rotation.set(0, hash2d(tp.z, tp.x) * Math.PI * 2, 0);
+      dummy.scale.set(s, s, s);
+      dummy.updateMatrix();
+      trunks.setMatrixAt(i, dummy.matrix);
+      foliages.setMatrixAt(i, dummy.matrix);
+      snows.setMatrixAt(i, dummy.matrix);
+    });
+    scene.add(trunks, foliages, snows);
+  });
+
+  // Snow-dusted boulders
+  const rocks = map.rocks || [];
+  if (rocks.length) {
+    const rGeo = new THREE.DodecahedronGeometry(1, 0).toNonIndexed();
+    const p = rGeo.attributes.position;
+    const rc = new Float32Array(p.count * 3);
+    const cBase = new THREE.Color(0x4c5866);
+    const cTop = new THREE.Color(0xd2e0ee);
+    const tmp = new THREE.Color();
+    for (let i = 0; i < p.count; i++) {
+      tmp.copy(p.getY(i) > 0.22 ? cTop : cBase);
+      rc[i * 3] = tmp.r;
+      rc[i * 3 + 1] = tmp.g;
+      rc[i * 3 + 2] = tmp.b;
+    }
+    rGeo.setAttribute("color", new THREE.BufferAttribute(rc, 3));
+
+    const rockInst = new THREE.InstancedMesh(
+      rGeo,
+      new THREE.MeshLambertMaterial({ vertexColors: true }),
+      rocks.length
+    );
+    rockInst.castShadow = true;
+    rockInst.receiveShadow = true;
+    rocks.forEach((rk, i) => {
+      const s = rk.r * SCALE;
+      dummy.position.set(rk.x * SCALE, s * 0.45, rk.y * SCALE);
+      dummy.scale.set(s, s * 0.72, s);
+      dummy.rotation.set(0, i * 1.1, 0);
+      dummy.updateMatrix();
+      rockInst.setMatrixAt(i, dummy.matrix);
+    });
+    scene.add(rockInst);
+  }
+
+  // Lamp posts along roads and central square
+  lampPositions.length = 0;
+  const lampCoords = [
+    [680, 1890], [680, 2110], [1150, 1890], [1750, 2110], [2300, 1890],
+    [2620, 1820], [2980, 1820], [2620, 2180], [2980, 2180],
+    [2700, 1300], [2900, 2650], [3350, 1890], [3950, 2110], [4540, 1890],
+    [5050, 2110], [1060, 1060], [1900, 1140], [3920, 1220], [4380, 1220],
+    [1600, 2900], [3850, 2820], [4540, 2500],
+  ];
+  for (const [lx, ly] of lampCoords) {
+    lampPositions.push(new THREE.Vector3(lx * SCALE, 4.0, ly * SCALE));
+  }
+  const postGeo = mergeGeometries([
+    placeGeo(new THREE.CylinderGeometry(0.16, 0.22, 4.4, 6), 0, 2.2, 0),
+    placeGeo(new THREE.BoxGeometry(0.8, 0.16, 0.16), 0.35, 4.25, 0),
+  ]);
+  const lampPosts = new THREE.InstancedMesh(
+    postGeo,
+    new THREE.MeshLambertMaterial({ color: 0x262930 }),
+    lampPositions.length
+  );
+  const lampBulbs = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.55, 0.65, 0.55),
+    new THREE.MeshLambertMaterial({ color: 0xffc870, emissive: 0xff9a2e, emissiveIntensity: 1.5 }),
+    lampPositions.length
+  );
+  lampPositions.forEach((lp, i) => {
+    dummy.position.set(lp.x, 0, lp.z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    lampPosts.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(lp.x + 0.65, 3.9, lp.z);
+    dummy.updateMatrix();
+    lampBulbs.setMatrixAt(i, dummy.matrix);
+  });
+  scene.add(lampPosts, lampBulbs);
+
+  // Decorative barrels & crates beside buildings (hidden on Low quality)
+  const barrelCoords = [];
+  const crateCoords = [];
+  (map.buildings || []).forEach((b, idx) => {
+    if (b.type === "church") return;
+    const cx = (b.x + b.w / 2) * SCALE;
+    const cz = (b.y + b.h / 2) * SCALE;
+    const sideX = idx % 2 === 0 ? (b.w * SCALE) / 2 + 0.8 : -(b.w * SCALE) / 2 - 0.8;
+    const sideZ = (b.h * SCALE) / 2 + 0.7;
+    if (idx % 2 === 0) {
+      barrelCoords.push([cx + sideX, cz - 1.2], [cx + sideX, cz - 0.1]);
+    } else {
+      crateCoords.push([cx - 1.2, cz + sideZ], [cx + 0.1, cz + sideZ]);
+    }
+  });
+
+  if (barrelCoords.length) {
+    const barrels = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.52, 0.48, 1.25, 8),
+      new THREE.MeshLambertMaterial({ color: 0x5c3e2b }),
+      barrelCoords.length
+    );
+    barrels.castShadow = true;
+    barrelCoords.forEach(([bx, bz], i) => {
+      dummy.position.set(bx, 0.62, bz);
+      dummy.rotation.set(0, i * 0.5, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      barrels.setMatrixAt(i, dummy.matrix);
+    });
+    extraPropsGroup.add(barrels);
+  }
+  if (crateCoords.length) {
+    const crates = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1.2, 1.1, 1.2),
+      new THREE.MeshLambertMaterial({ color: 0x6b4c35 }),
+      crateCoords.length
+    );
+    crates.castShadow = true;
+    crateCoords.forEach(([cx, cz], i) => {
+      dummy.position.set(cx, 0.55, cz);
+      dummy.rotation.set(0, (i % 4) * 0.35, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      crates.setMatrixAt(i, dummy.matrix);
+    });
+    extraPropsGroup.add(crates);
+  }
+}
+
+const cameraColliders = [];
+let currentCamDist = CAMERA_DIST;
+
+function registerCameraColliders(map) {
+  cameraColliders.length = 0;
+  for (const b of map.buildings || []) {
+    const h = b.height || 5.8;
+    const roofH = b.type === "church" ? h + 8.5 : b.type === "mill" ? h + 4.5 : h + 3.2;
+    cameraColliders.push({
+      minX: b.x * SCALE,
+      maxX: (b.x + b.w) * SCALE,
+      minZ: b.y * SCALE,
+      maxZ: (b.y + b.h) * SCALE,
+      maxY: roofH,
+    });
+  }
+  for (const w of map.walls || []) {
+    if (w.type !== "stone_wall") continue;
+    cameraColliders.push({
+      minX: w.x * SCALE,
+      maxX: (w.x + w.w) * SCALE,
+      minZ: w.y * SCALE,
+      maxZ: (w.y + w.h) * SCALE,
+      maxY: (w.height || 2.5) + 0.3,
+    });
+  }
+}
+
+let built = false;
+
+export async function buildWorld() {
+  if (built) return;
+  built = true;
+
+  const map = await loadMapData();
+  registerCameraColliders(map);
+  buildGroundAndMountains(map);
+  buildVillageStructures(map);
+  buildInstancedProps(map);
+  initSnowParticles();
+  applyQuality(currentQuality);
+}
+
+// ---------- gift & holder visuals ----------
+const gift = new THREE.Group();
+const box = new THREE.Mesh(
+  new THREE.BoxGeometry(1.4, 1.4, 1.4),
+  new THREE.MeshLambertMaterial({ color: 0xffcc33, emissive: 0x774400 })
+);
+const ribbonMat = new THREE.MeshLambertMaterial({ color: 0xcc2233 });
+const ribbonA = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 0.28), ribbonMat);
+const ribbonB = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.5, 1.5), ribbonMat);
+const beam = new THREE.Mesh(
+  new THREE.CylinderGeometry(1.0, 1.0, 180, 16, 1, true),
+  new THREE.MeshBasicMaterial({
+    color: 0xffdd55,
+    transparent: true,
+    opacity: 0.32,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    fog: false,
+  })
+);
+beam.position.y = 90;
+
+const holderGlow = new THREE.Sprite(
+  new THREE.SpriteMaterial({
+    map: createSnowflakeTexture(),
+    color: 0xffd25a,
+    transparent: true,
+    opacity: 0.75,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  })
+);
+holderGlow.scale.set(4.5, 4.5, 1);
+
+const holderRing = new THREE.Mesh(
+  new THREE.RingGeometry(1.2, 1.65, 24),
+  new THREE.MeshBasicMaterial({
+    color: 0xffd24d,
+    transparent: true,
+    opacity: 0.7,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  })
+);
+holderRing.rotation.x = -Math.PI / 2;
+holderRing.position.y = 0.07;
+holderRing.visible = false;
+scene.add(holderRing);
+
+box.add(ribbonA, ribbonB);
+gift.add(box, beam, holderGlow);
+scene.add(gift);
+
+// Holder sparkle trail (lightweight Points pool)
+const SPARKLE_COUNT = 72;
+const sparklePos = new Float32Array(SPARKLE_COUNT * 3);
+const sparkleLife = new Float32Array(SPARKLE_COUNT);
+const sparkleVel = new Float32Array(SPARKLE_COUNT * 3);
+for (let i = 0; i < SPARKLE_COUNT; i++) {
+  sparkleLife[i] = 0;
+  sparklePos[i * 3 + 1] = -50;
+}
+const sparkleGeo = new THREE.BufferGeometry();
+sparkleGeo.setAttribute("position", new THREE.BufferAttribute(sparklePos, 3));
+const sparklePoints = new THREE.Points(
+  sparkleGeo,
+  new THREE.PointsMaterial({
+    map: createSnowflakeTexture(),
+    color: 0xffe070,
+    size: 0.75,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  })
+);
+sparklePoints.frustumCulled = false;
+scene.add(sparklePoints);
+let sparkleIdx = 0;
+let sparkleEmitAccum = 0;
+
+export function updateGift(gs, meshes, timeSec, dt = 0.016) {
+  const [gx, gy, holderId, prot] = gs.g;
+  const ph = gs.s[0];
+  const hm = holderId ? meshes.get(holderId) : null;
+  const active = ph !== "lobby" && ph !== "game_over";
+  gift.visible = active;
+
+  if (hm && active) {
+    const hx = hm.group.position.x;
+    const hz = hm.group.position.z;
+    const handY = 2.98 + hm.rig.position.y + Math.sin(timeSec * 4) * 0.06;
+    gift.position.set(hx, handY, hz);
+    beam.visible = false;
+    holderGlow.visible = true;
+    holderGlow.scale.setScalar(4.2 + Math.sin(timeSec * 5) * 0.4);
+
+    holderRing.visible = true;
+    holderRing.position.set(hx, 0.07, hz);
+    const pulse = 1 + Math.sin(timeSec * 6) * 0.1;
+    holderRing.scale.set(pulse, pulse, 1);
+
+    sparkleEmitAccum += dt * 36;
+    while (sparkleEmitAccum >= 1) {
+      sparkleEmitAccum -= 1;
+      const i3 = sparkleIdx * 3;
+      sparklePos[i3] = hx + (Math.random() - 0.5) * 0.9;
+      sparklePos[i3 + 1] = handY - 0.3 + Math.random() * 0.6;
+      sparklePos[i3 + 2] = hz + (Math.random() - 0.5) * 0.9;
+      sparkleVel[i3] = (Math.random() - 0.5) * 0.8;
+      sparkleVel[i3 + 1] = 0.8 + Math.random() * 1.1;
+      sparkleVel[i3 + 2] = (Math.random() - 0.5) * 0.8;
+      sparkleLife[sparkleIdx] = 0.85;
+      sparkleIdx = (sparkleIdx + 1) % SPARKLE_COUNT;
+    }
+  } else {
+    gift.position.set(gx * SCALE, 1.2 + Math.sin(timeSec * 2) * 0.3, gy * SCALE);
+    beam.visible = active;
+    holderGlow.visible = active;
+    holderRing.visible = false;
+  }
+
+  // Advance sparkle trail particles
+  let anySparkle = false;
+  for (let i = 0; i < SPARKLE_COUNT; i++) {
+    if (sparkleLife[i] > 0) {
+      anySparkle = true;
+      sparkleLife[i] -= dt;
+      const i3 = i * 3;
+      if (sparkleLife[i] <= 0) {
+        sparklePos[i3 + 1] = -50;
+      } else {
+        sparklePos[i3] += sparkleVel[i3] * dt;
+        sparklePos[i3 + 1] += sparkleVel[i3 + 1] * dt;
+        sparklePos[i3 + 2] += sparkleVel[i3 + 2] * dt;
+      }
+    }
+  }
+  sparklePoints.visible = anySparkle;
+  if (anySparkle) {
+    sparkleGeo.attributes.position.needsUpdate = true;
+  }
+
+  box.rotation.y = timeSec;
+  box.visible = !prot || Math.floor(timeSec * 8) % 2 === 0;
+}
+
+export function updateEnvironment(dt, mine) {
+  skyDome.position.set(camera.position.x, 0, camera.position.z);
+
+  if (millSailsGroup) {
+    millSailsGroup.rotation.z += dt * 0.35;
+  }
+
+  // Update falling snow around the camera using modulo wrap
+  if (snowSystem) {
+    const count = QUALITY_PRESETS[currentQuality].snowCount;
+    const cx = camera.position.x;
+    const cz = camera.position.z;
+    const span = 110;
+    const half = span * 0.5;
+    for (let i = 0; i < count; i++) {
+      const idx = i * 3;
+      let sx = snowPositions[idx] + snowVelocities[idx] * dt;
+      let sy = snowPositions[idx + 1] + snowVelocities[idx + 1] * dt;
+      let sz = snowPositions[idx + 2] + snowVelocities[idx + 2] * dt;
+
+      if (sy < 0) sy += 40;
+      sx = cx - half + ((((sx - (cx - half)) % span) + span) % span);
+      sz = cz - half + ((((sz - (cz - half)) % span) + span) % span);
+
+      snowPositions[idx] = sx;
+      snowPositions[idx + 1] = sy;
+      snowPositions[idx + 2] = sz;
+    }
+    snowSystem.geometry.attributes.position.needsUpdate = true;
+  }
+
+  const focusPos = mine ? mine.group.position : camera.position;
+
+  // Keep High-quality directional shadow frustum centered near player
+  if (QUALITY_PRESETS[currentQuality].shadows) {
+    moonLight.position.set(focusPos.x + 80, 120, focusPos.z + 55);
+    moonLight.target.position.set(focusPos.x, 0, focusPos.z);
+    moonLight.target.updateMatrixWorld();
+  }
+
+  // On High quality, attach the 3 pooled warm point lights to the nearest lamp posts
+  const activeLights = QUALITY_PRESETS[currentQuality].pointLights;
+  if (activeLights > 0 && lampPositions.length) {
+    const nearest = lampPositions
+      .map((lp) => ({ lp, d2: focusPos.distanceToSquared(lp) }))
+      .sort((a, b) => a.d2 - b.d2);
+    for (let i = 0; i < pooledPointLights.length; i++) {
+      if (i < activeLights && i < nearest.length) {
+        pooledPointLights[i].position.set(nearest[i].lp.x + 0.65, 3.8, nearest[i].lp.z);
+        pooledPointLights[i].visible = true;
+      } else {
+        pooledPointLights[i].visible = false;
+      }
+    }
+  }
+}
+
+function rayHitBox(ox, oy, oz, dx, dy, dz, box, maxDist) {
+  let tMin = 0;
+  let tMax = maxDist;
+
+  // X slab
+  if (Math.abs(dx) < 1e-6) {
+    if (ox < box.minX || ox > box.maxX) return maxDist;
+  } else {
+    const inv = 1 / dx;
+    let t1 = (box.minX - ox) * inv;
+    let t2 = (box.maxX - ox) * inv;
+    if (t1 > t2) [t1, t2] = [t2, t1];
+    tMin = Math.max(tMin, t1);
+    tMax = Math.min(tMax, t2);
+    if (tMin > tMax) return maxDist;
+  }
+
+  // Y slab (0 .. box.maxY)
+  if (Math.abs(dy) < 1e-6) {
+    if (oy < 0 || oy > box.maxY) return maxDist;
+  } else {
+    const inv = 1 / dy;
+    let t1 = (0 - oy) * inv;
+    let t2 = (box.maxY - oy) * inv;
+    if (t1 > t2) [t1, t2] = [t2, t1];
+    tMin = Math.max(tMin, t1);
+    tMax = Math.min(tMax, t2);
+    if (tMin > tMax) return maxDist;
+  }
+
+  // Z slab
+  if (Math.abs(dz) < 1e-6) {
+    if (oz < box.minZ || oz > box.maxZ) return maxDist;
+  } else {
+    const inv = 1 / dz;
+    let t1 = (box.minZ - oz) * inv;
+    let t2 = (box.maxZ - oz) * inv;
+    if (t1 > t2) [t1, t2] = [t2, t1];
+    tMin = Math.max(tMin, t1);
+    tMax = Math.min(tMax, t2);
+    if (tMin > tMax) return maxDist;
+  }
+
+  return tMin >= 0 && tMin < maxDist ? tMin : maxDist;
+}
+
+export function updateCamera(mine, yaw, pitch, dt = 0.016) {
+  if (!mine) return;
+  const tx = mine.group.position.x;
+  const ty = 2.2;
+  const tz = mine.group.position.z;
+
+  const dirX = Math.sin(yaw) * Math.cos(pitch);
+  const dirY = Math.sin(pitch);
+  const dirZ = Math.cos(yaw) * Math.cos(pitch);
+
+  let targetDist = CAMERA_DIST;
+  for (let i = 0; i < cameraColliders.length; i++) {
+    const hit = rayHitBox(tx, ty, tz, dirX, dirY, dirZ, cameraColliders[i], targetDist);
+    if (hit < targetDist) {
+      targetDist = hit;
+    }
+  }
+  const clampedDist = Math.max(2.2, targetDist - (targetDist < CAMERA_DIST ? 0.85 : 0));
+
+  // Snap inward immediately to avoid clipping; ease smoothly back out
+  if (clampedDist < currentCamDist) {
+    currentCamDist = clampedDist;
+  } else {
+    currentCamDist += (clampedDist - currentCamDist) * Math.min(1, dt * 8);
+  }
+
+  camera.position.set(
+    tx + dirX * currentCamDist,
+    Math.max(0.75, ty + dirY * currentCamDist),
+    tz + dirZ * currentCamDist
+  );
+  camera.lookAt(tx, ty, tz);
+}
+
+export function renderScene() {
+  renderer.render(scene, camera);
+}
+
+applyQuality(currentQuality);
