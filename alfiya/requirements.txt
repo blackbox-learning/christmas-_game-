@@ -1,1 +1,2 @@
-# If your game uses Python, list its packages below, one per line.
+# Find Santa: The Christmas Village Challenge needs no packages.
+# Open index.html in a browser to play.
