@@ -203,7 +203,13 @@ const GAMES = [
 
   /* Footer */
   .foot { position: relative; z-index: 1; margin-top: auto; padding-top: 1rem; overflow: hidden; }
-  .foot img { display: block; width: 100%; height: auto; -webkit-mask-image: linear-gradient(transparent, #000 16%); mask-image: linear-gradient(transparent, #000 16%); }
+  .foot img { display: block; width: 100%; height: auto; -webkit-mask-image: linear-gradient(transparent, #000 13%); mask-image: linear-gradient(transparent, #000 13%); }
+  /* Railway and train, on the strip of snow under the footer picture */
+  .foot { --rail: clamp(14px, 1.8vw, 30px); --rail-gap: clamp(6px, 1vw, 18px); }
+  .foot-track { position: absolute; left: 0; right: 0; bottom: var(--rail-gap); height: var(--rail); background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='26' viewBox='0 0 40 26'><path fill='%2397a8dc' d='M0 4h40v20H0z' opacity='.55'/><path fill='%235a3826' d='M12 3h11l3 21H11z'/><path fill='%237d5136' d='M12 3h11l.4 3H11.900z'/><path fill='%23343c57' d='M0 6h40v3H0zM0 17h40v4H0z'/><path fill='%23aeb9d6' d='M0 6h40v1H0zM0 17h40v1.300H0z'/></svg>") 0 0 / auto 100% repeat-x; }
+  .foot-train { position: absolute; left: 14%; bottom: calc(var(--rail-gap) + var(--rail) * .3); width: max(72vw, 40rem); overflow: visible; filter: drop-shadow(0 3px 3px rgb(20 25 80 / .45)); }
+  .spin, .puff { transform-box: fill-box; transform-origin: center; }
+  .puff { opacity: 0; }
   .foot::after {
     content: ""; position: absolute; inset: 0; pointer-events: none;
     background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='430' height='400'><g fill='%23fff' opacity='0.9'><circle cx='96' cy='220' r='5.2'/><circle cx='379' cy='72' r='3.2'/><circle cx='388' cy='132' r='3.4'/><circle cx='340' cy='108' r='4.8'/><circle cx='295' cy='119' r='4.2'/><circle cx='127' cy='319' r='3.7'/><circle cx='120' cy='339' r='3.7'/><circle cx='188' cy='206' r='3.0'/><circle cx='126' cy='295' r='5.5'/><circle cx='149' cy='191' r='3.1'/><circle cx='210' cy='145' r='4.3'/><circle cx='131' cy='128' r='5.3'/></g></svg>"), url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='310' height='300'><g fill='%23fff' opacity='0.85'><circle cx='31' cy='204' r='2.8'/><circle cx='233' cy='68' r='1.8'/><circle cx='292' cy='113' r='1.8'/><circle cx='177' cy='185' r='2.4'/><circle cx='140' cy='92' r='2.3'/><circle cx='142' cy='203' r='2.2'/><circle cx='111' cy='293' r='1.8'/><circle cx='233' cy='126' r='2.7'/><circle cx='218' cy='169' r='2.5'/><circle cx='73' cy='8' r='2.6'/><circle cx='82' cy='36' r='2.7'/><circle cx='183' cy='13' r='2.3'/><circle cx='53' cy='257' r='2.0'/><circle cx='289' cy='183' r='1.7'/><circle cx='127' cy='287' r='2.6'/><circle cx='50' cy='111' r='2.0'/><circle cx='31' cy='178' r='2.6'/></g></svg>"), url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='230' height='220'><g fill='%23fff' opacity='0.75'><circle cx='87' cy='203' r='1.5'/><circle cx='50' cy='191' r='1.3'/><circle cx='11' cy='208' r='1.0'/><circle cx='71' cy='94' r='1.3'/><circle cx='30' cy='150' r='1.5'/><circle cx='118' cy='174' r='1.3'/><circle cx='189' cy='41' r='1.1'/><circle cx='108' cy='24' r='1.6'/><circle cx='146' cy='23' r='1.3'/><circle cx='96' cy='43' r='0.9'/><circle cx='106' cy='17' r='1.3'/><circle cx='118' cy='29' r='1.5'/><circle cx='11' cy='39' r='1.5'/><circle cx='52' cy='94' r='1.2'/><circle cx='100' cy='109' r='1.2'/><circle cx='111' cy='14' r='1.5'/><circle cx='66' cy='12' r='1.1'/><circle cx='186' cy='138' r='1.2'/><circle cx='110' cy='49' r='1.3'/><circle cx='81' cy='16' r='0.9'/></g></svg>");
@@ -245,6 +251,12 @@ const GAMES = [
     .tw-a { animation: twinkle 1.4s ease-in-out infinite alternate; }
     .foot::after { animation: snowfall 14s linear infinite; }
     @keyframes snowfall { to { background-position: 430px 1600px, -310px 900px, 230px 440px; } }
+    .foot-train { left: 0; animation: train 22s linear infinite; }
+    @keyframes train { from { transform: translateX(calc(-100% - 3rem)); } to { transform: translateX(calc(100vw + 3rem)); } }
+    .spin { animation: spin .9s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .puff { animation: puff 2s linear infinite; }
+    @keyframes puff { 15% { opacity: .85; } to { opacity: 0; transform: translate(-130px, -50px) scale(2.8); } }
     @keyframes fly {
       0% { top: 36%; transform: translateX(-20rem) scaleX(1); }
       24% { top: 44%; transform: translateX(calc(100vw + 2rem)) scaleX(1); }
@@ -344,7 +356,32 @@ const GAMES = [
 </main>
 
 <footer class="foot">
-  <img src="assets/footer.jpg" width="2140" height="596" alt="Merry Christmas and Happy Playing!">
+  <img src="assets/footer.jpg" width="2140" height="821" alt="Merry Christmas and Happy Playing!">
+  <div class="foot-track" aria-hidden="true"></div>
+  <svg class="foot-train" viewBox="0 0 1593 290" aria-hidden="true">
+    <defs>
+      <linearGradient id="t-red" x2="0" y2="1"><stop offset="0" stop-color="#a3262a"/><stop offset=".45" stop-color="#7c171c"/><stop offset="1" stop-color="#420b10"/></linearGradient>
+      <linearGradient id="t-gold" x2="0" y2="1"><stop offset="0" stop-color="#f6d58a"/><stop offset="1" stop-color="#a8702a"/></linearGradient>
+      <radialGradient id="t-smoke"><stop offset="0" stop-color="#f4f7ff" stop-opacity=".95"/><stop offset="1" stop-color="#dfe6fa" stop-opacity="0"/></radialGradient>
+      <g id="t-flake" fill="none" stroke="#e9b95c" stroke-width="2.200" stroke-linecap="round"><path transform="rotate(0)" d="M0 0V-17M0-11l-5-4M0-11l5-4"/><path transform="rotate(60)" d="M0 0V-17M0-11l-5-4M0-11l5-4"/><path transform="rotate(120)" d="M0 0V-17M0-11l-5-4M0-11l5-4"/><path transform="rotate(180)" d="M0 0V-17M0-11l-5-4M0-11l5-4"/><path transform="rotate(240)" d="M0 0V-17M0-11l-5-4M0-11l5-4"/><path transform="rotate(300)" d="M0 0V-17M0-11l-5-4M0-11l5-4"/></g>
+      <g id="t-wheel"><circle r="15" fill="#140d0f"/><circle r="12.500" fill="none" stroke="#a8702a" stroke-width="2"/><path stroke="#7a4e22" stroke-width="2" d="M-12 0H12M0-12V12M-8.500-8.500l17 17M-8.500 8.500l17-17"/><circle r="4" fill="#c08a3a"/><circle r="1.800" fill="#140d0f"/></g>
+      <g id="t-car">
+        <path fill="#150e11" d="M10 244h164v14H10zM16 256h64v12H16zM104 256h64v12h-64zM178 250h22v6h-22z"/>
+        <path fill="url(#t-red)" d="M4 180h176v68H4z"/>
+        <path fill="#fff" opacity=".1" d="M4 186h176v12H4z"/>
+        <path fill="url(#t-gold)" d="M2 178h180v7H2zM2 243h180v6H2z"/>
+        <rect x="13" y="202" width="158" height="35" rx="3" fill="none" stroke="#d9a24a" stroke-width="1.800"/>
+        <path stroke="#2c070b" stroke-width="1.500" opacity=".6" d="M62 186v57M122 186v57"/>
+        <use href="#t-flake" x="92" y="219"/>
+        <path fill="none" stroke="#1d3a22" stroke-width="5" stroke-dasharray="2 1.500" d="M6 192q21 10 43 0t43 0 43 0 43 0"/>
+        <circle class="tw-a" style="animation-delay:-0s" cx="14" cy="193" r="3" fill="#ffe9a0"/><circle class="tw-a" style="animation-delay:-0.5s" cx="31.3" cy="197" r="3" fill="#ff8d6b"/><circle class="tw-a" style="animation-delay:-1s" cx="48.6" cy="193" r="3" fill="#9df0da"/><circle class="tw-a" style="animation-delay:-0s" cx="65.9" cy="197" r="3" fill="#ffe9a0"/><circle class="tw-a" style="animation-delay:-0.5s" cx="83.2" cy="193" r="3" fill="#ff8d6b"/><circle class="tw-a" style="animation-delay:-1s" cx="100.5" cy="197" r="3" fill="#9df0da"/><circle class="tw-a" style="animation-delay:-0s" cx="117.8" cy="193" r="3" fill="#ffe9a0"/><circle class="tw-a" style="animation-delay:-0.5s" cx="135.1" cy="197" r="3" fill="#ff8d6b"/><circle class="tw-a" style="animation-delay:-1s" cx="152.4" cy="193" r="3" fill="#9df0da"/><circle class="tw-a" style="animation-delay:-0s" cx="169.7" cy="197" r="3" fill="#ffe9a0"/>
+        <path fill="#c9d6f3" d="M0 182q4-10 16-9h152q12-1 16 9-8 4-16 0-9 6-20 0-9 5-19 0-10 6-21 0-9 5-19 0-10 6-21 0-9 5-19 0-10 6-21 0-8 4-17 0z"/><path fill="#fff" d="M0 180q4-10 16-9h152q12-1 16 9-8 3-16-1-9 5-20 0-9 4-19 0-10 5-21 0-9 4-19 0-10 5-21 0-9 4-19 0-10 5-21 0-8 3-17 1z"/>
+      </g>
+    </defs>
+    <circle class="puff" style="animation-delay:-0s" cx="1504" cy="4" r="16" fill="url(#t-smoke)"/><circle class="puff" style="animation-delay:-0.5s" cx="1504" cy="4" r="16" fill="url(#t-smoke)"/><circle class="puff" style="animation-delay:-1s" cx="1504" cy="4" r="16" fill="url(#t-smoke)"/><circle class="puff" style="animation-delay:-1.5s" cx="1504" cy="4" r="16" fill="url(#t-smoke)"/><circle class="puff" style="animation-delay:-2s" cx="1504" cy="4" r="16" fill="url(#t-smoke)"/>
+    <image href="assets/train-gifts.webp" x="6" y="82" width="172" height="104" preserveAspectRatio="none"/><use href="#t-car" x="0"/><g transform="translate(32 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(64 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(120 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(152 273)"><use class="spin" href="#t-wheel"/></g><image href="assets/train-gifts.webp" x="202" y="82" width="172" height="104" preserveAspectRatio="none" transform="matrix(-1 0 0 1 576 0)"/><use href="#t-car" x="196"/><g transform="translate(228 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(260 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(316 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(348 273)"><use class="spin" href="#t-wheel"/></g><image href="assets/train-gifts.webp" x="398" y="82" width="172" height="104" preserveAspectRatio="none"/><use href="#t-car" x="392"/><g transform="translate(424 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(456 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(512 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(544 273)"><use class="spin" href="#t-wheel"/></g><image href="assets/train-gifts.webp" x="594" y="82" width="172" height="104" preserveAspectRatio="none" transform="matrix(-1 0 0 1 1360 0)"/><use href="#t-car" x="588"/><g transform="translate(620 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(652 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(708 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(740 273)"><use class="spin" href="#t-wheel"/></g><image href="assets/train-gifts.webp" x="790" y="82" width="172" height="104" preserveAspectRatio="none"/><use href="#t-car" x="784"/><g transform="translate(816 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(848 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(904 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(936 273)"><use class="spin" href="#t-wheel"/></g><image href="assets/train-gifts.webp" x="986" y="82" width="172" height="104" preserveAspectRatio="none" transform="matrix(-1 0 0 1 2144 0)"/><use href="#t-car" x="980"/><g transform="translate(1012 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(1044 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(1100 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(1132 273)"><use class="spin" href="#t-wheel"/></g><image href="assets/train-gifts.webp" x="1182" y="82" width="172" height="104" preserveAspectRatio="none"/><use href="#t-car" x="1176"/><g transform="translate(1208 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(1240 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(1296 273)"><use class="spin" href="#t-wheel"/></g><g transform="translate(1328 273)"><use class="spin" href="#t-wheel"/></g>
+    <image href="assets/train-engine.webp" x="1366" y="0" width="227" height="290"/>
+  </svg>
 </footer>
 
 <div class="sleigh-ride" aria-hidden="true">
