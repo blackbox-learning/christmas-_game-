@@ -26,8 +26,17 @@
          border-radius: 10px; line-height: 1.5; font-size: 16px; }
   #home .row { display: flex; gap: 10px; align-items: center; }
   #homeMsg { color: #ffd166; min-height: 22px; font-size: 18px; }
-  #roomTag { position: fixed; top: 12px; left: 12px; color: #fff; font: 18px sans-serif;
-             background: rgba(0,0,0,.4); padding: 6px 10px; border-radius: 8px; pointer-events: none; }
+  #topLeft { position: fixed; top: 12px; left: 12px; display: flex; gap: 8px; align-items: center; z-index: 5; }
+  #roomTag { color: #fff; font: 18px sans-serif; background: rgba(0,0,0,.4);
+             padding: 6px 10px; border-radius: 8px; pointer-events: none; }
+  #qualityBtn { color: #e2ecf7; font: 14px sans-serif; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.22);
+                padding: 6px 10px; border-radius: 8px; cursor: pointer; }
+  #qualityBtn:hover { background: rgba(255,255,255,.15); }
+  .qualityRow { display: flex; gap: 8px; align-items: center; font-size: 15px; background: rgba(0,0,0,.28); padding: 6px 12px; border-radius: 10px; }
+  .qualityRow button.qopt { font-size: 14px; padding: 6px 12px; border-radius: 6px; background: rgba(255,255,255,.16); color: #fff; }
+  .qualityRow button.qopt.active { background: #2b8a57; }
+  #perfStats { position: fixed; bottom: 10px; left: 12px; color: #b7d7f7; font: 12px monospace;
+               background: rgba(0,0,0,.55); padding: 4px 8px; border-radius: 6px; pointer-events: none; display: none; }
 </style>
 <script type="importmap">{"imports":{"three":"/static/vendor/three.module.js"}}</script>
 </head>
@@ -40,19 +49,29 @@
     <input id="codeInput" maxlength="4" placeholder="CODE" style="width:110px;text-transform:uppercase">
     <button id="joinBtn">Join</button>
   </div>
+  <div class="qualityRow">
+    <span>Graphics:</span>
+    <button type="button" class="qopt" data-q="low">Low</button>
+    <button type="button" class="qopt" data-q="medium">Medium</button>
+    <button type="button" class="qopt" data-q="high">High</button>
+  </div>
   <div id="homeMsg"></div>
   <button class="link" id="howBtn">How to play</button>
   <div id="how">
     A golden gift drops far away. Find the beam, grab the gift, and keep it. Touch the holder to steal it.<br>
     Whoever holds it when the round ends wins the round. Hold it for 10 seconds to earn a bonus point.<br><br>
-    <b>W A S D</b> move · <b>Mouse</b> look · <b>Q / E</b> turn · <b>Enter</b> start the game · <b>Esc</b> free the mouse
+    <b>W A S D</b> move · <b>Mouse</b> look · <b>Q / E</b> turn · <b>Enter</b> start · <b>F3</b> render stats · <b>Esc</b> free the mouse
   </div>
   </div>
   <div id="hint">Click to play<br><small>WASD move · mouse look · Q/E turn · Esc frees the mouse</small></div>
   <div id="hud"></div>
   <div id="center"></div>
   <div id="board"></div>
-  <div id="roomTag"></div>
+  <div id="topLeft">
+    <div id="roomTag"></div>
+    <button id="qualityBtn" title="Cycle Graphics Quality (Esc to unlock mouse)">Quality: Medium</button>
+  </div>
+  <div id="perfStats"></div>
   <script type="module" src="/static/js/main.js"></script>
 </body>
 </html>

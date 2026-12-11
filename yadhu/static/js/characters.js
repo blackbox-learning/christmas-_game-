@@ -30,6 +30,7 @@ function makePlayer(name, color, scene) {
     new THREE.MeshLambertMaterial({ color })
   );
   body.position.y = 1.4;
+  body.castShadow = true;
   const nose = new THREE.Mesh(
     new THREE.BoxGeometry(0.4, 0.4, 0.6),
     new THREE.MeshLambertMaterial({ color: 0xffffff })

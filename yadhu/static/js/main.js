@@ -1,5 +1,6 @@
 import { initAudio } from "./audio.js";
 import { meshes, updatePlayers } from "./characters.js";
+import { saveQuality } from "./config.js";
 import { initInput, stepCameraInput } from "./input.js";
 import {
   connect,
@@ -9,14 +10,18 @@ import {
   sendMove,
   sendStart,
 } from "./net.js";
-import { hintEl, initUI, showError, showRoom, updateHUD } from "./ui.js";
+import { hintEl, initUI, showError, showRoom, updateHUD, updatePerfStats } from "./ui.js";
 import {
+  applyQuality,
   buildWorld,
+  getQuality,
+  getRenderStats,
   loadMapData,
   renderScene,
   renderer,
   scene,
   updateCamera,
+  updateEnvironment,
   updateGift,
 } from "./world.js";
 
@@ -25,6 +30,12 @@ loadMapData().catch((err) => console.error(err));
 
 initUI({
   initialRoom: getSessionState().room,
+  initialQuality: getQuality(),
+  onQualityChange: (q) => {
+    const applied = applyQuality(q);
+    saveQuality(applied);
+    return applied;
+  },
   onEnter: ({ name, create, roomCode }) => {
     initAudio();
     connect({
@@ -52,23 +63,33 @@ initInput({
   onMove: sendMove,
 });
 
+window.__renderStats = getRenderStats;
+
 let prevTime = performance.now();
+let smoothFps = 60;
 function frame(now) {
-  const dt = Math.min(0.1, (now - prevTime) / 1000);
+  const rawDt = (now - prevTime) / 1000;
+  const dt = Math.min(0.1, rawDt);
   prevTime = now;
+  if (rawDt > 0) {
+    smoothFps = smoothFps * 0.9 + (1 / rawDt) * 0.1;
+  }
 
   const { yaw, pitch } = stepCameraInput(dt);
   updatePlayers(samplePlayers(), scene, dt);
 
   const gs = latestSnapshot();
   const { me, room, playing, offline } = getSessionState();
+  const mine = meshes.get(me);
   if (gs) {
     updateGift(gs, meshes, performance.now() / 1000);
   }
   phase = updateHUD(gs, me, room, playing, offline);
 
-  updateCamera(meshes.get(me), yaw, pitch);
+  updateEnvironment(dt, mine);
+  updateCamera(mine, yaw, pitch);
   renderScene();
+  updatePerfStats(smoothFps, getRenderStats());
   requestAnimationFrame(frame);
 }
 

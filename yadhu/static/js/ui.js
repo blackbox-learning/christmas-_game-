@@ -1,18 +1,58 @@
+import { QUALITY_PRESETS } from "./config.js";
+
 const home = document.getElementById("home");
 const nameInput = document.getElementById("nameInput");
 const codeInput = document.getElementById("codeInput");
 const homeMsg = document.getElementById("homeMsg");
 const roomTag = document.getElementById("roomTag");
+const qualityBtn = document.getElementById("qualityBtn");
+const qualityOpts = Array.from(document.querySelectorAll(".qopt"));
+const perfStatsEl = document.getElementById("perfStats");
 const hud = document.getElementById("hud");
 const center = document.getElementById("center");
 const board = document.getElementById("board");
 export const hintEl = document.getElementById("hint");
 
 const mmss = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+let showPerf = false;
 
-export function initUI({ initialRoom, onEnter }) {
+export function syncQualityUI(q) {
+  const label = QUALITY_PRESETS[q]?.label || "Medium";
+  qualityBtn.textContent = `Quality: ${label}`;
+  for (const btn of qualityOpts) {
+    btn.classList.toggle("active", btn.dataset.q === q);
+  }
+}
+
+export function initUI({ initialRoom, initialQuality, onQualityChange, onEnter }) {
   nameInput.value = localStorage.getItem("name") || "";
   codeInput.value = initialRoom || "";
+  syncQualityUI(initialQuality);
+
+  const cycleOrder = ["low", "medium", "high"];
+  let currentQ = initialQuality;
+
+  function selectQuality(q) {
+    currentQ = onQualityChange(q);
+    syncQualityUI(currentQ);
+  }
+
+  for (const btn of qualityOpts) {
+    btn.onclick = () => selectQuality(btn.dataset.q);
+  }
+  qualityBtn.onclick = (e) => {
+    e.stopPropagation();
+    const next = cycleOrder[(cycleOrder.indexOf(currentQ) + 1) % cycleOrder.length];
+    selectQuality(next);
+  };
+
+  addEventListener("keydown", (e) => {
+    if (e.code === "F3") {
+      e.preventDefault();
+      showPerf = !showPerf;
+      perfStatsEl.style.display = showPerf ? "block" : "none";
+    }
+  });
 
   function enter(create) {
     const name = nameInput.value.trim() || "Player";
@@ -41,6 +81,11 @@ export function initUI({ initialRoom, onEnter }) {
     const h = document.getElementById("how");
     h.style.display = h.style.display === "block" ? "none" : "block";
   };
+}
+
+export function updatePerfStats(fps, stats) {
+  if (!showPerf) return;
+  perfStatsEl.textContent = `${Math.round(fps)} fps | calls: ${stats.calls} | tris: ${stats.triangles} | ${stats.quality}`;
 }
 
 export function showError(msg) {
