@@ -1,0 +1,2 @@
+# Christmas Cooking Adventure and Cute Warriors need no packages.
+# Open index.html or cute-warriors/index.html in a browser to play.

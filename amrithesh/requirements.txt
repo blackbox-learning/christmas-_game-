@@ -1,0 +1,4 @@
+# Christmas Grand Prix uses Node.js, so it needs no Python packages.
+# Its packages are listed in package.json.
+# Install: npm install
+# Run:     npm start
