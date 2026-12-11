@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Christmas Cooking Adventure — 100 Festive Levels</title>
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+  <!-- Falling Snow Background Canvas -->
+  <canvas id="snow-canvas" aria-hidden="true"></canvas>
+
+  <!-- Festive Fairy Lights Banner -->
+  <div class="fairy-lights" aria-hidden="true" id="fairy-lights"></div>
+
+  <div id="app" class="app-shell">
+    <!-- ==================== TITLE SCREEN ==================== -->
+    <section id="title-screen" class="screen active">
+      <div class="title-card">
+        <div class="title-decor-top">
+          <span class="holly-badge">🎄 Festive Kitchen Edition</span>
+          <span class="levels-pill">100 Unique Recipes</span>
+        </div>
+
+        <div class="title-hero">
+          <div id="title-chef-slot" class="title-chef-slot"></div>
+          <div class="title-text">
+            <h1 class="game-title">
+              <span class="title-gold">Christmas</span>
+              <span class="title-main">Cooking Adventure</span>
+            </h1>
+            <p class="game-subtitle">
+              Measure, crack eggs, chop, whisk, roll dough, sizzle on the stove, bake in the oven &amp; decorate 100 festive dishes!
+            </p>
+          </div>
+        </div>
+
+        <div class="title-stats-bar" id="title-stats-bar">
+          <div class="stat-chip">
+            <span class="stat-icon">⭐</span>
+            <div>
+              <strong id="stat-stars">0 / 300</strong>
+              <small>Stars Earned</small>
+            </div>
+          </div>
+          <div class="stat-chip">
+            <span class="stat-icon">🍽️</span>
+            <div>
+              <strong id="stat-completed">0 / 100</strong>
+              <small>Dishes Mastered</small>
+            </div>
+          </div>
+          <div class="stat-chip">
+            <span class="stat-icon">🏆</span>
+            <div>
+              <strong id="stat-score">0</strong>
+              <small>Total Score</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="title-actions">
+          <button id="btn-continue" class="btn btn-primary btn-lg">
+            <span id="btn-continue-label">Start Level 1</span>
+            <span class="btn-arrow">➜</span>
+          </button>
+          <button id="btn-level-select" class="btn btn-secondary btn-lg">
+            📜 All 100 Levels
+          </button>
+          <button id="btn-howto" class="btn btn-ghost">
+            ❓ How to Play
+          </button>
+        </div>
+
+        <div class="title-footer">
+          <button id="btn-mute-title" class="btn-icon-pill" title="Toggle Sound">
+            <span class="mute-icon">🔊</span> <span class="mute-label">Sound On</span>
+          </button>
+          <button id="btn-unlock-preview" class="btn-icon-pill" title="Reset All Save Progress" style="display:none;">
+            🔄 Reset Save
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== LEVEL SELECT SCREEN ==================== -->
+    <section id="levels-screen" class="screen">
+      <header class="top-bar">
+        <button id="btn-levels-back" class="btn btn-ghost btn-sm">⬅ Home</button>
+        <div class="top-bar-center">
+          <h2>🎄 Festive Recipe Book (100 Levels)</h2>
+        </div>
+        <div class="top-bar-right">
+          <span class="mini-stat" id="levels-stars-summary">⭐ 0/300</span>
+          <button id="btn-mute-levels" class="btn-icon" title="Toggle Sound">🔊</button>
+        </div>
+      </header>
+
+      <div class="levels-toolbar">
+        <div class="chapter-tabs" id="chapter-tabs"></div>
+        <div class="levels-filter-row">
+          <input type="search" id="level-search" class="search-input" placeholder="Search 100 recipes (e.g. Biryani, Cake, Cookie, Cocoa)..." />
+          <label class="toggle-chip">
+            <input type="checkbox" id="filter-unlocked-only" />
+            <span>Unlocked Only</span>
+          </label>
+          <button id="btn-reset-all-save" class="btn btn-danger-outline btn-sm" title="Reset saved progress">🗑 Reset Progress</button>
+        </div>
+      </div>
+
+      <div id="levels-grid" class="levels-grid"></div>
+    </section>
+
+    <!-- ==================== MAIN KITCHEN SCREEN ==================== -->
+    <section id="kitchen-screen" class="screen">
+      <header class="kitchen-header">
+        <div class="kh-left">
+          <button id="btn-kitchen-levels" class="btn btn-ghost btn-sm">📜 Levels</button>
+          <div class="level-badge">
+            <span id="kh-level-num" class="lv-num">LVL 1</span>
+            <div class="lv-meta">
+              <strong id="kh-dish-name">Christmas Fruit Cake</strong>
+              <small id="kh-chapter-name">Classic Christmas Cakes</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="kh-center">
+          <div class="stage-stepper" id="stage-stepper"></div>
+        </div>
+
+        <div class="kh-right">
+          <div class="score-pill" title="Current Level Accuracy &amp; Bonus Score">
+            <span>✨</span>
+            <strong id="kh-live-score">1000</strong>
+          </div>
+          <button id="btn-reset-recipe" class="btn btn-ghost btn-sm" title="Restart This Recipe">↺ Reset</button>
+          <button id="btn-mute-kitchen" class="btn-icon" title="Toggle Sound">🔊</button>
+        </div>
+      </header>
+
+      <!-- Chef Instruction Banner -->
+      <div class="instruction-bar">
+        <div id="kitchen-chef-slot" class="kitchen-chef-slot"></div>
+        <div class="instruction-bubble">
+          <div class="instruction-main" id="instruction-text">Drag flour into the mixing bowl!</div>
+          <div class="instruction-sub" id="instruction-sub">Pick up ingredients from the pantry tray and drop them into the bowl.</div>
+        </div>
+        <div class="stage-progress-box">
+          <div class="stage-progress-label" id="stage-progress-label">0 / 5</div>
+          <div class="stage-progress-track">
+            <div class="stage-progress-fill" id="stage-progress-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Kitchen Room -->
+      <main class="kitchen-room" id="kitchen-room">
+        <!-- Festive Backdrop Props (Window with Snow, Christmas Tree, Garland) -->
+        <div class="kitchen-backdrop" aria-hidden="true">
+          <div class="snowy-window">
+            <div class="window-pane"></div>
+            <div class="window-pane"></div>
+            <div class="window-pane"></div>
+            <div class="window-pane"></div>
+          </div>
+          <div class="mini-xmas-tree" id="backdrop-tree"></div>
+          <div class="kitchen-shelf">
+            <span class="shelf-prop">🕯️</span>
+            <span class="shelf-prop">🍪</span>
+            <span class="shelf-prop">🎀</span>
+          </div>
+        </div>
+
+        <!-- Dynamic Interactive Workbench Area -->
+        <div class="workbench" id="workbench">
+          <!-- Left / Top Tray: Ingredients & Kitchen Tools -->
+          <aside class="pantry-panel" id="pantry-panel">
+            <div class="panel-header">
+              <span id="pantry-title">🧺 Ingredients &amp; Tools</span>
+              <small id="pantry-hint">Drag onto station</small>
+            </div>
+            <div class="pantry-items" id="pantry-items"></div>
+          </aside>
+
+          <!-- Center Main Cooking Station -->
+          <section class="station-stage" id="station-stage">
+            <!-- Rendered dynamically by stations.js per stage -->
+          </section>
+        </div>
+      </main>
+    </section>
+  </div>
+
+  <!-- Floating Drag Ghost Layer -->
+  <div id="drag-layer" class="drag-layer" aria-hidden="true"></div>
+  <!-- Floating Particle/Feedback FX Layer -->
+  <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
+
+  <!-- ==================== VICTORY / DISH COMPLETE MODAL ==================== -->
+  <div id="victory-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card victory-card">
+      <div class="victory-ribbon">🎉 Dish Complete!</div>
+      <h2 id="victory-dish-name">Christmas Fruit Cake</h2>
+      <div id="victory-dish-art" class="victory-dish-art"></div>
+
+      <div class="victory-stars" id="victory-stars">
+        <span class="v-star">★</span>
+        <span class="v-star">★</span>
+        <span class="v-star">★</span>
+      </div>
+
+      <p id="victory-message" class="victory-message">
+        Magnificent baking, Chef! The festive aroma fills the whole kitchen!
+      </p>
+
+      <div class="victory-score-breakdown">
+        <div class="vs-row"><span>Base Dish Score</span><strong id="vs-base">800</strong></div>
+        <div class="vs-row"><span>Accuracy &amp; Precision Bonus</span><strong id="vs-bonus">+200</strong></div>
+        <div class="vs-row vs-total"><span>Total Level Score</span><strong id="vs-total">1000</strong></div>
+      </div>
+
+      <div class="victory-actions">
+        <button id="btn-replay-level" class="btn btn-secondary">↺ Cook Again</button>
+        <button id="btn-victory-levels" class="btn btn-ghost">📜 Levels</button>
+        <button id="btn-next-level" class="btn btn-primary">Next Level ➜</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== HOW TO PLAY MODAL ==================== -->
+  <div id="howto-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card howto-card">
+      <button id="btn-close-howto" class="modal-close" aria-label="Close">✕</button>
+      <h2>👨‍🍳 How to Cook in the Christmas Kitchen</h2>
+      <div class="howto-grid">
+        <div class="howto-item">
+          <div class="hi-icon">🥣</div>
+          <h3>1. Add &amp; Crack Ingredients</h3>
+          <p>Drag flour, sugar, milk, spices, and butter into the bowl or pot. Drag eggs to the bowl rim and tap/hold to crack them open!</p>
+        </div>
+        <div class="howto-item">
+          <div class="hi-icon">🔪</div>
+          <h3>2. Chop &amp; Roll</h3>
+          <p>Swipe the knife back-and-forth across fruits, veggies, and meats on the board. Drag the rolling pin across dough to flatten it!</p>
+        </div>
+        <div class="howto-item">
+          <div class="hi-icon">🥄</div>
+          <h3>3. Whisk &amp; Sizzle</h3>
+          <p>Move the whisk or beater in circles inside the bowl to blend batter. Turn on the stove burner, stir with the spatula, and watch food brown!</p>
+        </div>
+        <div class="howto-item">
+          <div class="hi-icon">♨️</div>
+          <h3>4. Bake, Decorate &amp; Serve</h3>
+          <p>Open the oven door, slide in the tin, close it and bake until the bell dings! Spread icing, place festive toppings, and serve on a platter.</p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-howto-start" class="btn btn-primary">Got It — Let's Cook! 🎄</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CONFIRM RESET MODAL ==================== -->
+  <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card confirm-card">
+      <h2 id="confirm-title">Reset Progress?</h2>
+      <p id="confirm-body">This will clear your stars and unlocked levels.</p>
+      <div class="victory-actions">
+        <button id="btn-confirm-cancel" class="btn btn-secondary">Cancel</button>
+        <button id="btn-confirm-ok" class="btn btn-danger">Yes, Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts (Classic ordered load so file:// and http:// both work) -->
+  <script src="src/audio.js"></script>
+  <script src="src/art.js"></script>
+  <script src="src/recipes.js"></script>
+  <script src="src/storage.js"></script>
+  <script src="src/stations.js"></script>
+  <script src="src/engine.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>

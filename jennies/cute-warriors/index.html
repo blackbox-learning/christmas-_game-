@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cute Warriors – Ultimate Sword Battle</title>
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- ==================== HUB / TITLE SCREEN ==================== -->
+    <section id="hub-screen" class="screen active">
+      <div class="hub-card">
+        <div class="hub-top-bar">
+          <div class="currency-pills">
+            <span class="pill pill-coin">🪙 <strong id="hub-coins">0</strong></span>
+            <span class="pill pill-star">⭐ <strong id="hub-stars">0</strong></span>
+            <span class="pill pill-win">🏆 <strong id="hub-wins">0</strong> Wins</span>
+          </div>
+          <div class="audio-controls">
+            <button id="btn-mute-hub" class="btn-icon" title="Mute / Unmute">🔊</button>
+            <input type="range" id="vol-slider-hub" min="0" max="100" value="65" title="Volume" />
+          </div>
+        </div>
+
+        <div class="hub-hero">
+          <canvas id="hub-preview-canvas" width="220" height="200"></canvas>
+          <div class="hub-title-box">
+            <span class="badge-fantasy">⚔️ 2D Anime Action Fighter</span>
+            <h1 class="game-title">Cute Warriors</h1>
+            <p class="game-subtitle">Ultimate Sword Battle — 10 Adorable Warriors, 8 Arenas, Real-Time Combos &amp; Special Powers!</p>
+          </div>
+        </div>
+
+        <div class="hub-section">
+          <div class="section-label">Choose Game Mode</div>
+          <div class="mode-grid" id="mode-grid">
+            <button class="mode-btn active" data-mode="single">
+              <span class="m-icon">⚔️</span><strong>Single Battle</strong><small>1v1 vs Smart AI</small>
+            </button>
+            <button class="mode-btn" data-mode="tournament">
+              <span class="m-icon">🏆</span><strong>Tournament</strong><small>4-Round Cup</small>
+            </button>
+            <button class="mode-btn" data-mode="survival">
+              <span class="m-icon">🔥</span><strong>Survival</strong><small>Endless Waves</small>
+            </button>
+            <button class="mode-btn" data-mode="two_player">
+              <span class="m-icon">👥</span><strong>2-Player Local</strong><small>Same Keyboard</small>
+            </button>
+            <button class="mode-btn" data-mode="practice">
+              <span class="m-icon">🎯</span><strong>Practice</strong><small>Train &amp; Combos</small>
+            </button>
+          </div>
+        </div>
+
+        <div class="hub-options-row">
+          <div class="option-group" id="difficulty-group">
+            <span class="section-label">AI Difficulty</span>
+            <div class="seg-group" id="diff-buttons">
+              <button class="seg-btn" data-diff="easy">Easy</button>
+              <button class="seg-btn active" data-diff="medium">Medium</button>
+              <button class="seg-btn" data-diff="hard">Hard</button>
+            </div>
+          </div>
+
+          <div class="option-group">
+            <span class="section-label">Arena</span>
+            <select id="hub-arena-select" class="arena-select"></select>
+          </div>
+        </div>
+
+        <div class="hub-actions">
+          <button id="btn-to-char-select" class="btn btn-primary btn-lg">⚔️ Choose Warrior &amp; Fight!</button>
+          <button id="btn-to-collection" class="btn btn-secondary btn-lg">🛡️ Collection &amp; Skins</button>
+          <button id="btn-open-controls" class="btn btn-ghost">🎮 Controls</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== CHARACTER SELECT SCREEN ==================== -->
+    <section id="select-screen" class="screen">
+      <header class="top-nav">
+        <button id="btn-select-back" class="btn btn-ghost btn-sm">⬅ Back</button>
+        <h2 id="select-mode-heading">Select Your Warrior — Single Battle</h2>
+        <div class="currency-pills">
+          <span class="pill pill-coin">🪙 <strong id="sel-coins">0</strong></span>
+          <button id="btn-mute-sel" class="btn-icon">🔊</button>
+        </div>
+      </header>
+
+      <div class="select-layout">
+        <!-- Left: P1 Live Preview & Stats -->
+        <div class="fighter-preview-card p1-card">
+          <div class="fp-tag p1-tag">PLAYER 1</div>
+          <canvas id="p1-preview-canvas" width="240" height="190"></canvas>
+          <h3 id="p1-name">Luna</h3>
+          <p id="p1-title" class="fp-sub">Princess Warrior</p>
+          <div class="stats-bars" id="p1-stats"></div>
+          <div class="special-box" id="p1-special-desc"></div>
+          <div class="skin-pickers">
+            <label>Costume: <select id="p1-costume-select"></select></label>
+            <label>Sword: <select id="p1-sword-select"></select></label>
+          </div>
+        </div>
+
+        <!-- Center: 10 Warriors Grid -->
+        <div class="roster-panel">
+          <div class="roster-target-tabs" id="roster-target-tabs">
+            <button class="rt-tab active" data-target="1">Picking: Player 1</button>
+            <button class="rt-tab" data-target="2">Picking: Opponent / P2</button>
+          </div>
+          <div class="roster-grid" id="roster-grid"></div>
+          <div class="roster-footer">
+            <div class="arena-mini-row">
+              <span>Arena:</span>
+              <select id="sel-arena-select" class="arena-select"></select>
+            </div>
+            <button id="btn-start-fight" class="btn btn-primary btn-lg">🔥 START BATTLE!</button>
+          </div>
+        </div>
+
+        <!-- Right: P2 / AI Preview -->
+        <div class="fighter-preview-card p2-card">
+          <div class="fp-tag p2-tag" id="p2-role-tag">CPU OPPONENT</div>
+          <canvas id="p2-preview-canvas" width="240" height="190"></canvas>
+          <h3 id="p2-name">Kai</h3>
+          <p id="p2-title" class="fp-sub">Brave Little Knight</p>
+          <div class="stats-bars" id="p2-stats"></div>
+          <div class="special-box" id="p2-special-desc"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== BATTLE ARENA SCREEN ==================== -->
+    <section id="battle-screen" class="screen">
+      <!-- Top Battle HUD -->
+      <div class="battle-hud">
+        <div class="hud-fighter hud-p1">
+          <div class="hud-name-row">
+            <strong id="hud-p1-name">Luna</strong>
+            <span class="combo-badge hidden" id="hud-p1-combo">2x COMBO!</span>
+          </div>
+          <div class="hp-track"><div class="hp-fill" id="hud-p1-hp"></div></div>
+          <div class="sp-track"><div class="sp-fill" id="hud-p1-sp"></div><span class="sp-label">SPECIAL (L)</span></div>
+        </div>
+
+        <div class="hud-center">
+          <div class="round-pill" id="hud-mode-label">SINGLE BATTLE</div>
+          <div class="timer-box" id="hud-timer">99</div>
+          <div class="hud-mini-btns">
+            <button id="btn-battle-pause" class="btn-mini" title="Pause">⏸</button>
+            <button id="btn-battle-mute" class="btn-mini" title="Mute">🔊</button>
+            <button id="btn-toggle-touch" class="btn-mini" title="Toggle Touch Controls">📱</button>
+          </div>
+        </div>
+
+        <div class="hud-fighter hud-p2">
+          <div class="hud-name-row">
+            <span class="combo-badge hidden" id="hud-p2-combo">2x COMBO!</span>
+            <strong id="hud-p2-name">Kai</strong>
+          </div>
+          <div class="hp-track"><div class="hp-fill hp-p2" id="hud-p2-hp"></div></div>
+          <div class="sp-track"><div class="sp-fill" id="hud-p2-sp"></div><span class="sp-label">ENERGY</span></div>
+        </div>
+      </div>
+
+      <!-- Canvas Stage -->
+      <div class="arena-wrap" id="arena-wrap">
+        <canvas id="battle-canvas" width="1280" height="720"></canvas>
+        <div id="banner-announce" class="banner-announce hidden">FIGHT!</div>
+      </div>
+
+      <!-- Mobile / Touch Virtual Controls Overlay -->
+      <div id="touch-controls" class="touch-controls hidden">
+        <div class="joystick-zone" id="joystick-zone">
+          <div class="joystick-base">
+            <div class="joystick-knob" id="joystick-knob"></div>
+          </div>
+        </div>
+        <div class="touch-buttons">
+          <button class="t-btn t-jump" data-act="jump">⬆️<span>Jump</span></button>
+          <button class="t-btn t-dodge" data-act="dodge">💨<span>Dodge</span></button>
+          <button class="t-btn t-block" data-act="block">🛡️<span>Block</span></button>
+          <button class="t-btn t-atk" data-act="attack">⚔️<span>Slash</span></button>
+          <button class="t-btn t-heavy" data-act="heavy">💥<span>Heavy</span></button>
+          <button class="t-btn t-special" data-act="special">✨<span>Special</span></button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ==================== BATTLE RESULT MODAL ==================== -->
+  <div id="result-modal" class="modal-backdrop hidden">
+    <div class="modal-card result-card">
+      <div id="result-banner" class="result-banner">VICTORY!</div>
+      <canvas id="result-canvas" width="220" height="170"></canvas>
+      <h2 id="result-headline">Luna Wins!</h2>
+      <p id="result-sub">Magnificent swordsmanship!</p>
+      <div class="result-rewards" id="result-rewards"></div>
+      <div class="result-stats" id="result-stats"></div>
+      <div class="modal-actions">
+        <button id="btn-result-next" class="btn btn-primary hidden">Next Match ➜</button>
+        <button id="btn-result-rematch" class="btn btn-secondary">↺ Rematch</button>
+        <button id="btn-result-select" class="btn btn-ghost">Warriors</button>
+        <button id="btn-result-hub" class="btn btn-ghost">Hub</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== COLLECTION & UNLOCKS MODAL ==================== -->
+  <div id="collection-modal" class="modal-backdrop hidden">
+    <div class="modal-card collection-card">
+      <button id="btn-close-collection" class="modal-close">✕</button>
+      <h2>🛡️ Warrior Collection, Costumes, Swords &amp; Arenas</h2>
+      <div class="currency-pills" style="justify-content:center;margin-bottom:10px;">
+        <span class="pill pill-coin">🪙 <strong id="col-coins">0</strong></span>
+        <span class="pill pill-star">⭐ <strong id="col-stars">0</strong></span>
+      </div>
+      <div class="col-tabs">
+        <button class="col-tab active" data-tab="warriors">10 Warriors &amp; Skins</button>
+        <button class="col-tab" data-tab="arenas">8 Battle Arenas</button>
+      </div>
+      <div id="collection-body" class="collection-body"></div>
+    </div>
+  </div>
+
+  <!-- ==================== CONTROLS / PAUSE MODAL ==================== -->
+  <div id="controls-modal" class="modal-backdrop hidden">
+    <div class="modal-card controls-card">
+      <button id="btn-close-controls" class="modal-close">✕</button>
+      <h2 id="controls-modal-title">🎮 Warrior Controls</h2>
+      <div class="controls-grid">
+        <div class="ctrl-col">
+          <h3>Player 1 (Keyboard)</h3>
+          <ul>
+            <li><b>A / D</b> or <b>← / →</b>: Walk (Double-tap or hold <b>Shift</b> to Run)</li>
+            <li><b>W / ↑</b>: Jump &amp; Double Jump</li>
+            <li><b>S / ↓</b>: Crouch</li>
+            <li><b>J</b>: Normal Sword Slash (Tap 3x for Combo!)</li>
+            <li><b>K</b>: Heavy Sword Strike</li>
+            <li><b>L</b>: Unique Special Power (at 100% Energy)</li>
+            <li><b>I</b>: Block (Time it on impact to Counterattack!)</li>
+            <li><b>Shift</b>: Dodge Roll (with Left/Right)</li>
+          </ul>
+        </div>
+        <div class="ctrl-col">
+          <h3>Player 2 (2-Player Local Mode)</h3>
+          <ul>
+            <li><b>← / →</b>: Move Left / Right</li>
+            <li><b>↑ / ↓</b>: Jump / Crouch</li>
+            <li><b>Numpad 1 / N</b>: Normal Sword Slash</li>
+            <li><b>Numpad 2 / M</b>: Heavy Strike</li>
+            <li><b>Numpad 3 / ,</b>: Special Power</li>
+            <li><b>Numpad 0 / .</b>: Block &amp; Counter</li>
+            <li><b>/ (Slash)</b>: Dodge Roll</li>
+            <li><i>In 2P mode, P1 uses WASD + J/K/L/I/LeftShift!</i></li>
+          </ul>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-resume-battle" class="btn btn-primary hidden">▶ Resume Fight</button>
+        <button id="btn-quit-battle" class="btn btn-danger hidden">🏳 Quit to Hub</button>
+        <button id="btn-controls-ok" class="btn btn-secondary">Got It!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ordered classic script tags for file:// & http:// compatibility -->
+  <script src="src/audio.js"></script>
+  <script src="src/data.js"></script>
+  <script src="src/storage.js"></script>
+  <script src="src/renderer.js"></script>
+  <script src="src/fighter.js"></script>
+  <script src="src/ai.js"></script>
+  <script src="src/game.js"></script>
+</body>
+</html>
