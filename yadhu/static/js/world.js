@@ -718,6 +718,34 @@ function buildInstancedProps(map) {
   }
 }
 
+const cameraColliders = [];
+let currentCamDist = CAMERA_DIST;
+
+function registerCameraColliders(map) {
+  cameraColliders.length = 0;
+  for (const b of map.buildings || []) {
+    const h = b.height || 5.8;
+    const roofH = b.type === "church" ? h + 8.5 : b.type === "mill" ? h + 4.5 : h + 3.2;
+    cameraColliders.push({
+      minX: b.x * SCALE,
+      maxX: (b.x + b.w) * SCALE,
+      minZ: b.y * SCALE,
+      maxZ: (b.y + b.h) * SCALE,
+      maxY: roofH,
+    });
+  }
+  for (const w of map.walls || []) {
+    if (w.type !== "stone_wall") continue;
+    cameraColliders.push({
+      minX: w.x * SCALE,
+      maxX: (w.x + w.w) * SCALE,
+      minZ: w.y * SCALE,
+      maxZ: (w.y + w.h) * SCALE,
+      maxY: (w.height || 2.5) + 0.3,
+    });
+  }
+}
+
 let built = false;
 
 export async function buildWorld() {
@@ -725,6 +753,7 @@ export async function buildWorld() {
   built = true;
 
   const map = await loadMapData();
+  registerCameraColliders(map);
   buildGroundAndMountains(map);
   buildVillageStructures(map);
   buildInstancedProps(map);
@@ -732,15 +761,15 @@ export async function buildWorld() {
   applyQuality(currentQuality);
 }
 
-// ---------- gift ----------
+// ---------- gift & holder visuals ----------
 const gift = new THREE.Group();
 const box = new THREE.Mesh(
-  new THREE.BoxGeometry(1.6, 1.6, 1.6),
-  new THREE.MeshLambertMaterial({ color: 0xffcc33, emissive: 0x664400 })
+  new THREE.BoxGeometry(1.4, 1.4, 1.4),
+  new THREE.MeshLambertMaterial({ color: 0xffcc33, emissive: 0x774400 })
 );
 const ribbonMat = new THREE.MeshLambertMaterial({ color: 0xcc2233 });
-const ribbonA = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.7, 0.3), ribbonMat);
-const ribbonB = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.7, 1.7), ribbonMat);
+const ribbonA = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 0.28), ribbonMat);
+const ribbonB = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.5, 1.5), ribbonMat);
 const beam = new THREE.Mesh(
   new THREE.CylinderGeometry(1.0, 1.0, 180, 16, 1, true),
   new THREE.MeshBasicMaterial({
@@ -753,26 +782,130 @@ const beam = new THREE.Mesh(
   })
 );
 beam.position.y = 90;
+
+const holderGlow = new THREE.Sprite(
+  new THREE.SpriteMaterial({
+    map: createSnowflakeTexture(),
+    color: 0xffd25a,
+    transparent: true,
+    opacity: 0.75,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  })
+);
+holderGlow.scale.set(4.5, 4.5, 1);
+
+const holderRing = new THREE.Mesh(
+  new THREE.RingGeometry(1.2, 1.65, 24),
+  new THREE.MeshBasicMaterial({
+    color: 0xffd24d,
+    transparent: true,
+    opacity: 0.7,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  })
+);
+holderRing.rotation.x = -Math.PI / 2;
+holderRing.position.y = 0.07;
+holderRing.visible = false;
+scene.add(holderRing);
+
 box.add(ribbonA, ribbonB);
-gift.add(box, beam);
+gift.add(box, beam, holderGlow);
 scene.add(gift);
 
-export function updateGift(gs, meshes, timeSec) {
+// Holder sparkle trail (lightweight Points pool)
+const SPARKLE_COUNT = 72;
+const sparklePos = new Float32Array(SPARKLE_COUNT * 3);
+const sparkleLife = new Float32Array(SPARKLE_COUNT);
+const sparkleVel = new Float32Array(SPARKLE_COUNT * 3);
+for (let i = 0; i < SPARKLE_COUNT; i++) {
+  sparkleLife[i] = 0;
+  sparklePos[i * 3 + 1] = -50;
+}
+const sparkleGeo = new THREE.BufferGeometry();
+sparkleGeo.setAttribute("position", new THREE.BufferAttribute(sparklePos, 3));
+const sparklePoints = new THREE.Points(
+  sparkleGeo,
+  new THREE.PointsMaterial({
+    map: createSnowflakeTexture(),
+    color: 0xffe070,
+    size: 0.75,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  })
+);
+sparklePoints.frustumCulled = false;
+scene.add(sparklePoints);
+let sparkleIdx = 0;
+let sparkleEmitAccum = 0;
+
+export function updateGift(gs, meshes, timeSec, dt = 0.016) {
   const [gx, gy, holderId, prot] = gs.g;
   const ph = gs.s[0];
   const hm = holderId ? meshes.get(holderId) : null;
-  gift.visible = ph !== "lobby" && ph !== "game_over";
-  if (hm) {
-    gift.position.set(
-      hm.group.position.x,
-      4.8 + Math.sin(timeSec * 4) * 0.2,
-      hm.group.position.z
-    );
+  const active = ph !== "lobby" && ph !== "game_over";
+  gift.visible = active;
+
+  if (hm && active) {
+    const hx = hm.group.position.x;
+    const hz = hm.group.position.z;
+    const handY = 2.98 + hm.rig.position.y + Math.sin(timeSec * 4) * 0.06;
+    gift.position.set(hx, handY, hz);
     beam.visible = false;
+    holderGlow.visible = true;
+    holderGlow.scale.setScalar(4.2 + Math.sin(timeSec * 5) * 0.4);
+
+    holderRing.visible = true;
+    holderRing.position.set(hx, 0.07, hz);
+    const pulse = 1 + Math.sin(timeSec * 6) * 0.1;
+    holderRing.scale.set(pulse, pulse, 1);
+
+    sparkleEmitAccum += dt * 36;
+    while (sparkleEmitAccum >= 1) {
+      sparkleEmitAccum -= 1;
+      const i3 = sparkleIdx * 3;
+      sparklePos[i3] = hx + (Math.random() - 0.5) * 0.9;
+      sparklePos[i3 + 1] = handY - 0.3 + Math.random() * 0.6;
+      sparklePos[i3 + 2] = hz + (Math.random() - 0.5) * 0.9;
+      sparkleVel[i3] = (Math.random() - 0.5) * 0.8;
+      sparkleVel[i3 + 1] = 0.8 + Math.random() * 1.1;
+      sparkleVel[i3 + 2] = (Math.random() - 0.5) * 0.8;
+      sparkleLife[sparkleIdx] = 0.85;
+      sparkleIdx = (sparkleIdx + 1) % SPARKLE_COUNT;
+    }
   } else {
     gift.position.set(gx * SCALE, 1.2 + Math.sin(timeSec * 2) * 0.3, gy * SCALE);
-    beam.visible = true;
+    beam.visible = active;
+    holderGlow.visible = active;
+    holderRing.visible = false;
   }
+
+  // Advance sparkle trail particles
+  let anySparkle = false;
+  for (let i = 0; i < SPARKLE_COUNT; i++) {
+    if (sparkleLife[i] > 0) {
+      anySparkle = true;
+      sparkleLife[i] -= dt;
+      const i3 = i * 3;
+      if (sparkleLife[i] <= 0) {
+        sparklePos[i3 + 1] = -50;
+      } else {
+        sparklePos[i3] += sparkleVel[i3] * dt;
+        sparklePos[i3 + 1] += sparkleVel[i3 + 1] * dt;
+        sparklePos[i3 + 2] += sparkleVel[i3 + 2] * dt;
+      }
+    }
+  }
+  sparklePoints.visible = anySparkle;
+  if (anySparkle) {
+    sparkleGeo.attributes.position.needsUpdate = true;
+  }
+
   box.rotation.y = timeSec;
   box.visible = !prot || Math.floor(timeSec * 8) % 2 === 0;
 }
@@ -834,14 +967,84 @@ export function updateEnvironment(dt, mine) {
   }
 }
 
-export function updateCamera(mine, yaw, pitch) {
+function rayHitBox(ox, oy, oz, dx, dy, dz, box, maxDist) {
+  let tMin = 0;
+  let tMax = maxDist;
+
+  // X slab
+  if (Math.abs(dx) < 1e-6) {
+    if (ox < box.minX || ox > box.maxX) return maxDist;
+  } else {
+    const inv = 1 / dx;
+    let t1 = (box.minX - ox) * inv;
+    let t2 = (box.maxX - ox) * inv;
+    if (t1 > t2) [t1, t2] = [t2, t1];
+    tMin = Math.max(tMin, t1);
+    tMax = Math.min(tMax, t2);
+    if (tMin > tMax) return maxDist;
+  }
+
+  // Y slab (0 .. box.maxY)
+  if (Math.abs(dy) < 1e-6) {
+    if (oy < 0 || oy > box.maxY) return maxDist;
+  } else {
+    const inv = 1 / dy;
+    let t1 = (0 - oy) * inv;
+    let t2 = (box.maxY - oy) * inv;
+    if (t1 > t2) [t1, t2] = [t2, t1];
+    tMin = Math.max(tMin, t1);
+    tMax = Math.min(tMax, t2);
+    if (tMin > tMax) return maxDist;
+  }
+
+  // Z slab
+  if (Math.abs(dz) < 1e-6) {
+    if (oz < box.minZ || oz > box.maxZ) return maxDist;
+  } else {
+    const inv = 1 / dz;
+    let t1 = (box.minZ - oz) * inv;
+    let t2 = (box.maxZ - oz) * inv;
+    if (t1 > t2) [t1, t2] = [t2, t1];
+    tMin = Math.max(tMin, t1);
+    tMax = Math.min(tMax, t2);
+    if (tMin > tMax) return maxDist;
+  }
+
+  return tMin >= 0 && tMin < maxDist ? tMin : maxDist;
+}
+
+export function updateCamera(mine, yaw, pitch, dt = 0.016) {
   if (!mine) return;
+  const tx = mine.group.position.x;
+  const ty = 2.2;
+  const tz = mine.group.position.z;
+
+  const dirX = Math.sin(yaw) * Math.cos(pitch);
+  const dirY = Math.sin(pitch);
+  const dirZ = Math.cos(yaw) * Math.cos(pitch);
+
+  let targetDist = CAMERA_DIST;
+  for (let i = 0; i < cameraColliders.length; i++) {
+    const hit = rayHitBox(tx, ty, tz, dirX, dirY, dirZ, cameraColliders[i], targetDist);
+    if (hit < targetDist) {
+      targetDist = hit;
+    }
+  }
+  const clampedDist = Math.max(2.2, targetDist - (targetDist < CAMERA_DIST ? 0.85 : 0));
+
+  // Snap inward immediately to avoid clipping; ease smoothly back out
+  if (clampedDist < currentCamDist) {
+    currentCamDist = clampedDist;
+  } else {
+    currentCamDist += (clampedDist - currentCamDist) * Math.min(1, dt * 8);
+  }
+
   camera.position.set(
-    mine.group.position.x + Math.sin(yaw) * Math.cos(pitch) * CAMERA_DIST,
-    2 + Math.sin(pitch) * CAMERA_DIST,
-    mine.group.position.z + Math.cos(yaw) * Math.cos(pitch) * CAMERA_DIST
+    tx + dirX * currentCamDist,
+    Math.max(0.75, ty + dirY * currentCamDist),
+    tz + dirZ * currentCamDist
   );
-  camera.lookAt(mine.group.position.x, 2, mine.group.position.z);
+  camera.lookAt(tx, ty, tz);
 }
 
 export function renderScene() {

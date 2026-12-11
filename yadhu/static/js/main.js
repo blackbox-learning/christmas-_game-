@@ -14,6 +14,7 @@ import { hintEl, initUI, showError, showRoom, updateHUD, updatePerfStats } from 
 import {
   applyQuality,
   buildWorld,
+  camera,
   getQuality,
   getRenderStats,
   loadMapData,
@@ -76,18 +77,20 @@ function frame(now) {
   }
 
   const { yaw, pitch } = stepCameraInput(dt);
-  updatePlayers(samplePlayers(), scene, dt);
-
   const gs = latestSnapshot();
+  const holderId = gs ? gs.g[2] : 0;
+
+  updatePlayers(samplePlayers(), scene, dt, camera.position, holderId);
+
   const { me, room, playing, offline } = getSessionState();
   const mine = meshes.get(me);
   if (gs) {
-    updateGift(gs, meshes, performance.now() / 1000);
+    updateGift(gs, meshes, performance.now() / 1000, dt);
   }
   phase = updateHUD(gs, me, room, playing, offline);
 
   updateEnvironment(dt, mine);
-  updateCamera(mine, yaw, pitch);
+  updateCamera(mine, yaw, pitch, dt);
   renderScene();
   updatePerfStats(smoothFps, getRenderStats());
   requestAnimationFrame(frame);
