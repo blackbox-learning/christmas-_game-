@@ -1,0 +1,29 @@
+{
+  "width": 2000,
+  "height": 1200,
+  "spawn": {
+    "x": 100,
+    "y": 100,
+    "w": 60,
+    "h": 60,
+    "centerX": 130,
+    "centerY": 130
+  },
+  "giftDrop": {
+    "edgeMargin": 60,
+    "minSpawnDist": 1200,
+    "obstacleMargin": 40
+  },
+  "obstacles": [
+    { "type": "building", "x": 400, "y": 200, "w": 160, "h": 120 },
+    { "type": "building", "x": 800, "y": 150, "w": 120, "h": 200 },
+    { "type": "building", "x": 1200, "y": 300, "w": 200, "h": 140 },
+    { "type": "building", "x": 300, "y": 700, "w": 140, "h": 160 },
+    { "type": "building", "x": 700, "y": 600, "w": 220, "h": 120 },
+    { "type": "building", "x": 1100, "y": 750, "w": 160, "h": 200 },
+    { "type": "building", "x": 1500, "y": 200, "w": 140, "h": 140 },
+    { "type": "building", "x": 1600, "y": 650, "w": 180, "h": 160 },
+    { "type": "building", "x": 900, "y": 950, "w": 200, "h": 120 },
+    { "type": "building", "x": 500, "y": 450, "w": 100, "h": 100 }
+  ]
+}
