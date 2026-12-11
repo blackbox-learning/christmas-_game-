@@ -1,0 +1,72 @@
+/* Question bank. To change a question, edit a line: [question, RIGHT answer, wrong, wrong, wrong].
+   Answers are shuffled on screen. No question repeats within one game. */
+window.FS = window.FS || {};
+FS.QUESTIONS = [
+  // Christmas traditions
+  ['On which date is Christmas Day celebrated in most countries?', '25 December', '1 January', '31 October', '14 February'],
+  ['What do we call the day before Christmas?', 'Christmas Eve', 'Boxing Day', 'New Year’s Eve', 'Good Friday'],
+  ['What do we call the day after Christmas in the UK?', 'Boxing Day', 'Pancake Day', 'Bonfire Night', 'Easter Monday'],
+  ['Whose birth do Christians celebrate at Christmas?', 'Jesus', 'Moses', 'Saint Patrick', 'Noah'],
+  ['In which town does the Christmas story say Jesus was born?', 'Bethlehem', 'Rome', 'Cairo', 'Athens'],
+  ['In the Christmas story, what did the Wise Men follow?', 'A star', 'A river', 'A rainbow', 'A map'],
+  ['What was baby Jesus laid in?', 'A manger', 'A basket', 'A boat', 'A hammock'],
+  ['What do we call songs sung at Christmas?', 'Carols', 'Lullabies', 'Anthems', 'Raps'],
+  ['What do people hang up for Santa to fill with small gifts?', 'Stockings', 'Gloves', 'Umbrellas', 'Pillows'],
+  ['Which plant do people traditionally kiss under at Christmas?', 'Mistletoe', 'Cactus', 'Sunflower', 'Bamboo'],
+  ['What type of calendar counts down the days to Christmas?', 'Advent calendar', 'Moon calendar', 'School calendar', 'Garden calendar'],
+  ['How many days are there in the song about the days of Christmas?', '12', '7', '10', '24'],
+  ['What do people often send each other in the post at Christmas?', 'Christmas cards', 'Balloons', 'Newspapers', 'Seeds'],
+  // Santa
+  ['What colour is Santa’s famous suit?', 'Red', 'Blue', 'Purple', 'Orange'],
+  ['Where do stories say Santa lives?', 'The North Pole', 'The South Pole', 'The Moon', 'The Sahara Desert'],
+  ['How does Santa usually get into a house?', 'Down the chimney', 'Through the garage', 'Up the drain', 'By lift'],
+  ['Who helps Santa make toys?', 'Elves', 'Pirates', 'Dragons', 'Robots'],
+  ['What does Santa famously say?', 'Ho ho ho!', 'Ta-da!', 'Abracadabra!', 'Yo ho ho!'],
+  ['What is another name for Santa Claus?', 'Father Christmas', 'Jack Frost', 'Peter Pan', 'Robin Hood'],
+  ['What does Santa carry his presents in?', 'A sack', 'A suitcase', 'A bucket', 'A lunch box'],
+  ['Which list does Santa check twice?', 'Naughty and nice', 'Big and small', 'Hot and cold', 'Shopping'],
+  ['What snack do children often leave out for Santa?', 'Milk and cookies', 'Soup and bread', 'Rice and curry', 'Popcorn and cola'],
+  ['What does Santa ride in on Christmas Eve?', 'A sleigh', 'A train', 'A rocket', 'A submarine'],
+  ['What is the name of Santa’s wife in stories?', 'Mrs Claus', 'Mrs Frost', 'Mrs Snow', 'Mrs Elf'],
+  // Reindeer
+  ['Which reindeer has a red nose?', 'Rudolph', 'Dasher', 'Comet', 'Blitzen'],
+  ['What animals pull Santa’s sleigh?', 'Reindeer', 'Horses', 'Polar bears', 'Huskies'],
+  ['What do reindeer have on their heads?', 'Antlers', 'Feathers', 'Wings', 'Fins'],
+  ['Which of these is one of Santa’s reindeer?', 'Dancer', 'Jumper', 'Singer', 'Runner'],
+  ['Which of these is NOT one of Santa’s reindeer?', 'Sparkle', 'Vixen', 'Cupid', 'Prancer'],
+  ['Why was Rudolph useful on a foggy night?', 'His nose glowed', 'He had a torch', 'He could sing loudly', 'He had a map'],
+  // Decorations
+  ['What often goes on the very top of a Christmas tree?', 'A star or an angel', 'A pumpkin', 'A clock', 'A hat stand'],
+  ['What is a round decoration made for a front door called?', 'A wreath', 'A bauble', 'A cracker', 'A ribbon'],
+  ['What colour are holly berries?', 'Red', 'Blue', 'Purple', 'Black'],
+  ['What are the shiny balls on a Christmas tree called?', 'Baubles', 'Marbles', 'Bubbles', 'Buttons'],
+  ['Which two colours are most linked with Christmas?', 'Red and green', 'Pink and grey', 'Blue and brown', 'Black and orange'],
+  ['What kind of tree is often used as a Christmas tree?', 'Fir', 'Palm', 'Mango', 'Banana'],
+  ['What does a Christmas cracker do when you pull it?', 'It goes bang', 'It melts', 'It floats', 'It sings'],
+  ['What is the long shiny string decoration on a tree called?', 'Tinsel', 'Spaghetti', 'Wool', 'Rope'],
+  ['Which plant with big red leaves is popular at Christmas?', 'Poinsettia', 'Tulip', 'Lotus', 'Daisy'],
+  ['Which of these makes a “jingle” sound?', 'Bells', 'Candles', 'Stockings', 'Ribbons'],
+  // Food
+  ['Which Christmas biscuit is shaped like a person?', 'Gingerbread man', 'Cream cracker', 'Doughnut', 'Waffle'],
+  ['What shape is a candy cane?', 'Like a walking stick', 'Like a star', 'Like a ball', 'Like a square'],
+  ['Which flavour is a traditional candy cane?', 'Peppermint', 'Mango', 'Coconut', 'Banana'],
+  ['Which bird is a popular Christmas dinner in many countries?', 'Turkey', 'Penguin', 'Parrot', 'Owl'],
+  ['What dried fruit is often found in Christmas cake?', 'Raisins', 'Dried chillies', 'Seaweed', 'Dried peas'],
+  ['What often floats on top of hot chocolate?', 'Marshmallows', 'Olives', 'Grapes', 'Peas'],
+  ['A yule log cake is made to look like what?', 'A piece of wood', 'A snowball', 'A shoe', 'A drum'],
+  // Winter and snow
+  ['How many sides or arms does a typical snowflake have?', 'Six', 'Three', 'Four', 'Ten'],
+  ['What is a snowman’s nose usually made from?', 'A carrot', 'A banana', 'A potato', 'An apple'],
+  ['What does snow turn into when it gets warm?', 'Water', 'Sand', 'Salt', 'Smoke'],
+  ['At what temperature does water freeze?', '0 °C', '10 °C', '50 °C', '100 °C'],
+  ['What is a house made of snow blocks called?', 'An igloo', 'A tent', 'A castle', 'A cabin'],
+  ['In which of these countries is Christmas in summer?', 'Australia', 'Canada', 'Norway', 'England'],
+  ['What are long hanging spikes of ice called?', 'Icicles', 'Bicycles', 'Popsicles', 'Crystals'],
+  // Movies and stories
+  ['In “Frozen”, what is the name of the friendly snowman?', 'Olaf', 'Sven', 'Frosty', 'Kristoff'],
+  ['Which green character tried to steal Christmas?', 'The Grinch', 'Shrek', 'The Hulk', 'Yoda'],
+  ['In “Home Alone”, what is the boy’s name?', 'Kevin', 'Harry', 'Peter', 'Charlie'],
+  ['In “A Christmas Carol”, who says “Bah! Humbug!”?', 'Scrooge', 'Tiny Tim', 'Oliver Twist', 'Sherlock Holmes'],
+  ['In “The Polar Express”, how do the children travel?', 'By train', 'By balloon', 'By ship', 'By camel'],
+  ['In the song, what made Frosty the Snowman come to life?', 'A magic hat', 'A magic watch', 'Magic shoes', 'A magic ring']
+];

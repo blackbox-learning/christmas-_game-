@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: find-santa
+    runtime: static
+    buildCommand: ""
+    staticPublishPath: .

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Find Santa: The Christmas Village Challenge</title>
+<meta name="description" content="Match, decorate the village and find Santa.">
+<meta name="theme-color" content="#101a44">
+<link rel="icon" href="assets/items/hat.webp">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/game.css">
+<link rel="stylesheet" href="css/animations.css">
+</head>
+<body>
+<div id="scene" aria-hidden="true">
+  <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <linearGradient id="sky" x2="0" y2="1"><stop offset="0" stop-color="#0b1236"/><stop offset=".6" stop-color="#27377f"/><stop offset="1" stop-color="#5a6bb8"/></linearGradient>
+      <linearGradient id="sn" x2="0" y2="1"><stop offset="0" stop-color="#c9d6fa"/><stop offset="1" stop-color="#7f92d6"/></linearGradient>
+      <linearGradient id="mt" x2="0" y2="1"><stop offset="0" stop-color="#8fa0de"/><stop offset="1" stop-color="#3a4a96"/></linearGradient>
+      <radialGradient id="mo"><stop offset="0" stop-color="#fff6d8" stop-opacity=".55"/><stop offset="1" stop-color="#fff6d8" stop-opacity="0"/></radialGradient>
+      <g id="pn"><path d="M0-90 26-40H12L36 0H-36L-12-40H-26Z" fill="#1c3a5a"/><path d="M0-90 12-66-6-56-14-62ZM12-40 24-20-6-14-22-24Z" fill="#b9c8f2"/></g>
+      <g id="hm"><path d="M-34 0V-34H34V0Z" fill="#3b2742"/><path d="M-44-30 0-66 44-30Z" fill="#d5dffb"/><path d="M-20-26h12v14h-12zM8-26h12v14H8z" fill="#ffcf6b"/></g>
+    </defs>
+    <path fill="url(#sky)" d="M0 0h1600v900H0z"/>
+    <g fill="#fff"><circle cx="90" cy="70" r="2"/><circle cx="210" cy="150" r="1.5"/><circle cx="330" cy="50" r="2"/><circle cx="470" cy="120" r="1.5"/><circle cx="560" cy="40" r="2"/><circle cx="690" cy="160" r="1.5"/><circle cx="760" cy="60" r="2"/><circle cx="880" cy="130" r="1.5"/><circle cx="1130" cy="60" r="2"/><circle cx="1260" cy="180" r="1.5"/><circle cx="1400" cy="50" r="2"/><circle cx="1530" cy="130" r="1.5"/><circle cx="150" cy="270" r="1.5"/><circle cx="620" cy="250" r="1.5"/><circle cx="1180" cy="270" r="1.5"/></g>
+    <circle cx="1010" cy="130" r="150" fill="url(#mo)"/><circle cx="1010" cy="130" r="46" fill="#fff3cf"/>
+    <path fill="url(#mt)" d="M0 470 180 300 300 400 470 250 640 420 800 320 950 420 1120 260 1290 410 1440 310 1600 430V600H0Z"/>
+    <path fill="#e2e9ff" opacity=".8" d="M470 250 530 310 495 305 470 330 445 302 412 303ZM1120 260 1180 312 1145 305 1120 332 1090 304 1066 307ZM180 300 218 332 182 344 150 330Z"/>
+    <path fill="#6d80c8" d="M0 500Q300 420 640 490T1200 470T1600 490V900H0Z"/>
+    <use href="#hm" x="560" y="492"/><use href="#hm" x="700" y="498"/><use href="#hm" x="905" y="486"/><use href="#hm" x="1040" y="480"/>
+    <use href="#pn" x="500" y="490"/><use href="#pn" x="630" y="500"/><use href="#pn" x="790" y="498"/><use href="#pn" x="980" y="485"/><use href="#pn" x="1110" y="480"/><use href="#pn" x="60" y="500"/><use href="#pn" x="340" y="475"/><use href="#pn" x="1290" y="480"/><use href="#pn" x="1540" y="495"/>
+    <path fill="url(#sn)" d="M0 580Q400 500 800 570T1600 540V900H0Z"/>
+    <path fill="#dfe8ff" d="M0 720Q420 630 820 700T1600 670V900H0Z" opacity=".75"/>
+  </svg>
+</div>
+<div class="cluster" id="cl-L" aria-hidden="true"></div>
+<div class="cluster" id="cl-R" aria-hidden="true"></div>
+<canvas id="snowfall" aria-hidden="true"></canvas>
+
+<div id="app">
+  <div class="brand"><h1>Find Santa</h1><p>Score <b id="score">0</b></p></div>
+  <section class="g-door" aria-label="Santa's door">
+    <div class="door"><div id="door-cells"></div></div>
+    <p>Santa’s door <b id="door-count"></b></p>
+  </section>
+  <div class="tools">
+    <div id="tries" class="hearts" role="img"></div>
+    <button id="btn-music" class="tool" type="button" aria-label="Music"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg></button>
+    <button id="btn-fx" class="tool" type="button" aria-label="Sound effects"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12"/></svg></button>
+    <button class="tool" type="button" data-help aria-label="How to play"><svg viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4 2.8c-.8.4-1 1-1 2.2M12 18v.5"/></svg></button>
+  </div>
+  <div class="g-village"></div>
+  <div class="g-info"><span id="round"></span><span class="swaps"><b id="swaps">0</b> swaps left</span></div>
+  <main class="g-board"><div class="frame"><div id="board" aria-label="Puzzle board"><div id="tiles" aria-hidden="true"></div></div></div></main>
+  <footer class="g-foot">
+    <div class="beauty"><b id="beauty">0</b><span>Village beauty<br>out of 100</span></div>
+    <ul id="meters"></ul>
+    <ul id="wanted" aria-label="Objects in this round"></ul>
+  </footer>
+</div>
+<div id="toast" role="status"></div>
+
+<div class="layer title" id="title">
+  <div class="title-in">
+    <h2>Find Santa</h2>
+    <p class="sub">The Christmas Village Challenge</p>
+    <p class="story">Snow has buried Santa’s door on Christmas Eve. Match treats and trimmings to dig it out and dress up his village. The prettier it looks, the better your gift.</p>
+    <div class="row">
+      <button id="resume" class="btn" type="button">Continue my game</button>
+      <button id="start" class="btn" type="button">Start game</button>
+      <button class="btn plain" type="button" data-help>How to play</button>
+    </div>
+    <p id="best"></p>
+    <div id="shelf"><p id="shelf-count"></p><ul id="shelf-list"></ul></div>
+  </div>
+  <img class="title-santa" src="assets/scene/santa.webp" alt="Santa waving">
+</div>
+
+<div class="layer" id="question" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="q-text">
+  <div class="hearts" id="q-left" aria-hidden="true"></div>
+  <h2 id="q-text"></h2>
+  <div id="q-options"></div>
+  <p id="q-note" role="status"></p>
+  <button id="q-next" class="btn" type="button" hidden></button>
+</div></div>
+
+<div class="layer" id="spotted" hidden><div class="card mid" role="dialog" aria-modal="true">
+  <img src="assets/scene/peephole.webp" alt="Santa looking through the peephole">
+  <h2>You found the peephole!</h2>
+  <p>Santa is peeking at you. Keep matching to clear the snow and open his door.</p>
+  <button class="btn" type="button">Keep going</button>
+</div></div>
+
+<div class="layer" id="help" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="help-h">
+  <h2 id="help-h">How to play</h2>
+  <ol>
+    <li><b>Answer a question to begin.</b> You have three tries. Three wrong answers ends the game.</li>
+    <li><b>Make 6 swaps.</b> Swap two neighbours to line up 3 or more of the same object. A swap that makes no match is free. Each round of 6 clears 4 snowy squares from Santa’s door.</li>
+    <li><b>Decorate.</b> Matched objects fly to the village. The icons at the bottom show what you still need. Once one says Done, match the others.</li>
+    <li><b>Go big.</b> Match 4 or 5 for bonus decorations. Match 5 also gives an extra swap.</li>
+    <li><b>Open the door.</b> Clear all 50 squares to meet Santa and get your gift.</li>
+  </ol>
+  <button class="btn" type="button">Got it</button>
+</div></div>
+
+<div class="layer" id="over" hidden><div class="card mid" role="dialog" aria-modal="true">
+  <h2>Game over</h2>
+  <p>Three incorrect answers in a row. Santa is still snowed in!</p>
+  <button class="btn" type="button">Restart game</button>
+</div></div>
+
+<div id="finale" hidden>
+  <div class="bigdoor">
+    <div class="inside"></div>
+    <div id="fin-who"><img id="fin-santa" src="assets/scene/santa.webp" alt="Santa"><img id="fin-gift" alt=""></div>
+    <div class="leaf l"></div><div class="leaf r"></div>
+    <p id="fin-say" role="status"></p>
+  </div>
+</div>
+
+<div class="layer" id="result" hidden><div class="card result" role="dialog" aria-modal="true">
+  <div class="res-stage" id="res-stage"><img id="res-gift" alt="Your gift"><img id="res-prize" alt="" hidden></div>
+  <div>
+    <h2 id="res-tier"></h2>
+    <p id="res-look"></p>
+    <p class="res-total"><b id="res-score"></b> out of 100 <span id="res-best"></span></p>
+    <ul id="res-bars"></ul>
+    <button id="open-gift" class="btn" type="button">Open gift</button>
+    <button id="play-again" class="btn" type="button" hidden>Play again</button>
+  </div>
+</div></div>
+
+<script src="js/vendor/gsap.min.js"></script>
+<script src="js/items.js"></script>
+<script src="js/matching.js"></script>
+<script src="js/questions.js"></script>
+<script src="js/game-state.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/scoring.js"></script>
+<script src="js/snow.js"></script>
+<script src="js/village.js"></script>
+<script src="js/decorations.js"></script>
+<script src="js/grid.js"></script>
+<script src="js/gift.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

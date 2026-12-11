@@ -1,0 +1,7 @@
+.flyer { position: fixed; z-index: 15; object-fit: contain; pointer-events: none; filter: drop-shadow(0 0 8px #ffe9a8); }
+.bit { position: fixed; z-index: 16; width: 8px; height: 8px; border-radius: 50%; background: #fff; pointer-events: none; }
+.bit.gold { background: var(--gold); }
+.confetti { position: fixed; top: 0; z-index: 40; width: 9px; height: 14px; border-radius: 2px; pointer-events: none; }
+@keyframes halo { 50% { filter: drop-shadow(0 0 26px #ffb700); } }
+.legendary #res-gift, #fin-gift.legendary { animation: halo 1.6s infinite; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
