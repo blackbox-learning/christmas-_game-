@@ -298,21 +298,29 @@ function buildGroundAndMountains(map) {
     scene.add(rim, lake);
   }
 
-  // Merged two-tier snow-capped mountain ring around the valley
+  // Merged two-tier snow-capped mountain ring strictly outside playable bounds
   const mtnGeos = [];
   const cRock = new THREE.Color(0x273547);
   const cSnow = new THREE.Color(0xb6cbe0);
+  const halfW = (bMaxX - bMinX) / 2;
+  const halfH = (bMaxZ - bMinZ) / 2;
+  const centerX = (bMinX + bMaxX) / 2;
+  const centerZ = (bMinZ + bMaxZ) / 2;
   const rings = [
-    { count: 42, scaleR: 0.56, scaleZ: 0.60, minH: 48, varH: 34, minRad: 48, varRad: 22 },
-    { count: 34, scaleR: 0.74, scaleZ: 0.78, minH: 95, varH: 55, minRad: 80, varRad: 32 },
+    { count: 48, extraPad: 22, minH: 52, varH: 34, minRad: 44, varRad: 18 },
+    { count: 38, extraPad: 90, minH: 105, varH: 55, minRad: 76, varRad: 28 },
   ];
   for (const ring of rings) {
     for (let i = 0; i < ring.count; i++) {
-      const t = (i / ring.count) * Math.PI * 2 + (ring.minH > 60 ? 0.1 : 0);
-      const px = W / 2 + Math.cos(t) * (W * ring.scaleR + (i % 3) * 18);
-      const pz = H / 2 + Math.sin(t) * (H * ring.scaleZ + (i % 2) * 18);
+      const t = (i / ring.count) * Math.PI * 2 + (ring.minH > 60 ? 0.08 : 0);
       const mh = ring.minH + ((i * 17) % 5) * (ring.varH / 4);
       const mr = ring.minRad + ((i * 11) % 4) * (ring.varRad / 3);
+      const dirX = Math.cos(t);
+      const dirZ = Math.sin(t);
+      const rectDist = 1 / Math.max(Math.abs(dirX) / halfW, Math.abs(dirZ) / halfH);
+      const pad = mr + ring.extraPad + (i % 3) * 14;
+      const px = centerX + dirX * (rectDist + pad);
+      const pz = centerZ + dirZ * (rectDist + pad);
       const cone = new THREE.ConeGeometry(mr, mh, 6).toNonIndexed();
       cone.rotateY(i * 0.75);
       cone.translate(px, mh / 2 - 4, pz);
@@ -558,19 +566,27 @@ function buildInstancedProps(map) {
   const W = map.width * SCALE;
   const H = map.height * SCALE;
 
-  // Gather interior + outer forest ring trees
+  // Gather interior + dense forest wall along playable bounds
+  const bMinX = (map.bounds ? map.bounds.minX : 160) * SCALE;
+  const bMaxX = (map.bounds ? map.bounds.maxX : map.width - 160) * SCALE;
+  const bMinZ = (map.bounds ? map.bounds.minY : 160) * SCALE;
+  const bMaxZ = (map.bounds ? map.bounds.maxY : map.height - 160) * SCALE;
   const allTrees = (map.trees || []).map((t) => ({
     x: t.x * SCALE,
     z: t.y * SCALE,
     r: t.r * SCALE,
   }));
-  for (let x = 4; x < W; x += 18) {
-    allTrees.push({ x, z: 6 + (x % 7), r: 2.8 });
-    allTrees.push({ x: x + 6, z: H - 6 - (x % 7), r: 2.8 });
+  for (let x = bMinX - 4; x <= bMaxX + 4; x += 9) {
+    allTrees.push({ x, z: bMinZ - 3.5 - (x % 4), r: 2.8 });
+    allTrees.push({ x: x + 3, z: bMaxZ + 3.5 + (x % 4), r: 2.8 });
+    allTrees.push({ x: x + 4, z: bMinZ - 11 - (x % 5), r: 3.1 });
+    allTrees.push({ x: x + 1, z: bMaxZ + 11 + (x % 5), r: 3.1 });
   }
-  for (let z = 12; z < H - 12; z += 18) {
-    allTrees.push({ x: 6 + (z % 7), z, r: 2.8 });
-    allTrees.push({ x: W - 6 - (z % 7), z: z + 5, r: 2.8 });
+  for (let z = bMinZ; z <= bMaxZ; z += 9) {
+    allTrees.push({ x: bMinX - 3.5 - (z % 4), z, r: 2.8 });
+    allTrees.push({ x: bMaxX + 3.5 + (z % 4), z: z + 3, r: 2.8 });
+    allTrees.push({ x: bMinX - 11 - (z % 5), z: z + 4, r: 3.1 });
+    allTrees.push({ x: bMaxX + 11 + (z % 5), z: z + 1, r: 3.1 });
   }
 
   // Partition across 3 snow-dusted pine variants
@@ -812,8 +828,21 @@ holderRing.position.y = 0.07;
 holderRing.visible = false;
 scene.add(holderRing);
 
+const localGiftPillar = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.45, 1.05, 16, 12, 1, true),
+  new THREE.MeshBasicMaterial({
+    color: 0xffe066,
+    transparent: true,
+    opacity: 0.42,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  })
+);
+localGiftPillar.position.y = 8;
+
 box.add(ribbonA, ribbonB);
-gift.add(box, holderGlow);
+gift.add(box, holderGlow, localGiftPillar);
 scene.add(gift);
 
 // Aurora search zone (translucent shimmering curtain + ground ring)
@@ -1011,6 +1040,7 @@ export function updateGift(gs, meshes, timeSec, dt = 0.016) {
     const handY = 2.98 + hm.rig.position.y + Math.sin(timeSec * 4) * 0.06;
     gift.visible = true;
     gift.position.set(hx, handY, hz);
+    localGiftPillar.visible = false;
     holderGlow.visible = true;
     holderGlow.scale.setScalar(4.2 + Math.sin(timeSec * 5) * 0.4);
 
@@ -1038,6 +1068,7 @@ export function updateGift(gs, meshes, timeSec, dt = 0.016) {
     const gyPos = 1.2 + Math.sin(timeSec * 2) * 0.3;
     gift.visible = true;
     gift.position.set(gwx, gyPos, gwz);
+    localGiftPillar.visible = true;
     holderGlow.visible = true;
     holderGlow.scale.setScalar(5.0 + Math.sin(timeSec * 4) * 0.6);
     holderRing.visible = false;

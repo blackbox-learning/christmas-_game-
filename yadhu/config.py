@@ -28,9 +28,9 @@ class GameConfig:
     # Search zone, sleigh intro & holder pulse
     intro_s: float = 9.0          # Santa sleigh flyover duration before countdown
     sleigh_drop_t: float = 5.6    # seconds into intro when Santa drops the gift light
-    zone_radii: tuple[int, ...] = (850, 560, 340, 180, 0)
-    zone_step_s: float = 25.0     # seconds per search-zone shrink step
-    gift_reveal_dist: float = 420.0  # distance at which unheld gift is revealed to player
+    zone_radii: tuple[int, ...] = (620, 420, 260, 140, 0)
+    zone_step_s: float = 20.0     # seconds per search-zone shrink step
+    gift_reveal_dist: float = 550.0  # distance at which unheld gift is revealed to player
     holder_pulse_s: float = 12.0  # seconds between periodic holder pulse pings
 
     # Rounds, scoring & lifecycle
