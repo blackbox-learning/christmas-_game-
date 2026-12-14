@@ -373,12 +373,24 @@ export function updatePlayers(sampledPlayers, scene, dt, cameraPos, holderId = 0
     const speed = m.smoothedSpeed;
     const isHolder = p.id === holderId;
     const stunned = Boolean((p.flags || 0) & 1);
+    const slipping = Boolean((p.flags || 0) & 128);
 
     if (m.flinchTimer > 0) {
       m.flinchTimer = Math.max(0, m.flinchTimer - dt);
     }
 
-    if (m.flinchTimer > 0 || stunned) {
+    if (slipping) {
+      // Hilarious spinning slip when hit by a Fruitcake snowball or Frosty boing
+      m.rig.rotation.y += dt * 15.0;
+      m.rig.position.y = Math.abs(Math.sin(timeSec * 14)) * 0.35;
+      m.torso.rotation.x = -0.18;
+      m.torso.rotation.z = Math.sin(timeSec * 18) * 0.25;
+      m.leftArm.shoulderPivot.rotation.x = -1.8;
+      m.rightArm.shoulderPivot.rotation.x = -1.8;
+      m.leftArm.shoulderPivot.rotation.z = 0.65;
+      m.rightArm.shoulderPivot.rotation.z = -0.65;
+    } else if (m.flinchTimer > 0 || stunned) {
+      m.rig.rotation.y = 0;
       const k = m.flinchTimer > 0 ? m.flinchTimer / 0.55 : 0.7;
       const tPhase = stunned && m.flinchTimer <= 0 ? timeSec * 12 : k * Math.PI * 5;
       const shake = Math.sin(tPhase);
@@ -400,6 +412,7 @@ export function updatePlayers(sampledPlayers, scene, dt, cameraPos, holderId = 0
       m.scarfTailA.rotation.x = 0.6;
       m.scarfTailB.rotation.x = 0.45;
     } else if (speed > 0.8) {
+      m.rig.rotation.y = 0;
       m.stridePhase += dt * (4.2 + speed * 0.46);
       const swing = Math.sin(m.stridePhase);
       const cosSwing = Math.cos(m.stridePhase);
@@ -436,6 +449,7 @@ export function updatePlayers(sampledPlayers, scene, dt, cameraPos, holderId = 0
         m.rightArm.shoulderPivot.rotation.z = -0.10;
       }
     } else {
+      m.rig.rotation.y = 0;
       const breathe = Math.sin(timeSec * 2.2 + p.id);
       m.rig.position.y = 0;
       m.torso.rotation.x = 0;

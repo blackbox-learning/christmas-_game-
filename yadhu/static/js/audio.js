@@ -325,6 +325,44 @@ export function playNightEvent() {
   });
 }
 
+export function playBoing() {
+  if (!ctx || !masterGain || ctx.state !== "running") return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(220, now);
+  osc.frequency.exponentialRampToValueAtTime(780, now + 0.12);
+  osc.frequency.exponentialRampToValueAtTime(340, now + 0.28);
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.exponentialRampToValueAtTime(0.20, now + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.30);
+  osc.connect(g);
+  g.connect(masterGain);
+  osc.start(now);
+  osc.stop(now + 0.32);
+}
+
+export function playExplosion() {
+  if (!ctx || !masterGain || ctx.state !== "running") return;
+  ensureNoiseBuffer();
+  const now = ctx.currentTime;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  const lp = ctx.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.setValueAtTime(600, now);
+  lp.frequency.exponentialRampToValueAtTime(90, now + 0.55);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.exponentialRampToValueAtTime(0.32, now + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.60);
+  src.connect(lp);
+  lp.connect(g);
+  g.connect(masterGain);
+  src.start(now, 0, 0.62);
+}
+
 export function playKrampusRoar() {
   if (!ctx || !masterGain || ctx.state !== "running") return;
   const now = ctx.currentTime;

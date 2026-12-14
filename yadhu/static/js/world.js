@@ -1467,6 +1467,10 @@ export function updateGift(gs, meshes, timeSec, dt = 0.016) {
   box.visible = !prot || Math.floor(timeSec * 8) % 2 === 0;
 }
 
+export function getSleighPosition() {
+  return sleighController ? sleighController.getPosition() : null;
+}
+
 export function getKrampusDistance(mine) {
   if (!mine || !krampusController) return 999;
   const kp = krampusController.getPosition();

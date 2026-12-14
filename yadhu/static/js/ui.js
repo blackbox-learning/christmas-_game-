@@ -36,6 +36,7 @@ const invertChk = document.getElementById("invertChk");
 const volSlider = document.getElementById("volSlider");
 const muteChk = document.getElementById("muteChk");
 const qualityOpts = Array.from(document.querySelectorAll(".qopt"));
+const modeBtns = Array.from(document.querySelectorAll(".modeBtn"));
 const perfStatsEl = document.getElementById("perfStats");
 const minimap = document.getElementById("minimap");
 const mmCtx = minimap.getContext("2d");
@@ -257,6 +258,15 @@ export function initUI({
   syncQualityUI(initialQuality);
 
   let settings = { ...initialSettings };
+  let selectedMode = localStorage.getItem("giftchase_mode") || "krampus";
+  for (const btn of modeBtns) {
+    btn.classList.toggle("active", btn.dataset.mode === selectedMode);
+    btn.onclick = () => {
+      selectedMode = btn.dataset.mode;
+      localStorage.setItem("giftchase_mode", selectedMode);
+      for (const b of modeBtns) b.classList.toggle("active", b.dataset.mode === selectedMode);
+    };
+  }
   sensSlider.value = String(settings.sensitivity);
   invertChk.checked = settings.invertY;
   volSlider.value = String(settings.volume);
@@ -348,7 +358,7 @@ export function initUI({
     homeMsg.textContent = "";
     home.style.display = "none";
     topLeft.style.display = "flex";
-    onEnter({ name, create, roomCode: code });
+    onEnter({ name, create, roomCode: code, mode: selectedMode });
   }
 
   document.getElementById("createBtn").onclick = () => enter(true);
@@ -414,6 +424,7 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
   }
 
   if (gs) {
+    const mode = gs.m || "krampus";
     const [gx, , holderId] = gs.g;
     const [ph, round, total, left, msg, scoreList] = gs.s;
     const isHost = gs.h === me;
@@ -424,6 +435,9 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
     }
     if (ph === "playing" && prevPhase === "countdown") {
       goBannerUntil = performance.now() + 1400;
+    }
+    if (prevPhase === "intro" && ph !== "intro" && callbacks?.onIntroEnd) {
+      callbacks.onIntroEnd();
     }
     prevPhase = ph;
 
@@ -438,11 +452,15 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
     renderFeed();
 
     // Lobby screen
+    const modeNames = { krampus: "👹 Krampus Night", team: "🎄 Elves vs Grinch", chaos: "💣 Fruitcake Chaos" };
     if (ph === "lobby") {
       lobbyPanel.style.display = "flex";
-      lobbyCode.textContent = room;
+      lobbyCode.textContent = `${room} · ${modeNames[mode] || mode}`;
       lobbyPlayers.innerHTML = scoreList
-        .map(([n, , id]) => `<li><span>${id === me ? "▶ " : ""}${n}</span><span>${id === gs.h ? "👑 Host" : "Ready"}</span></li>`)
+        .map(([n, , id, , team]) => {
+          const tBadge = team === 1 ? "🔴 Elf" : team === 2 ? "🟢 Grinch" : "";
+          return `<li><span>${id === me ? "▶ " : ""}${n} ${tBadge}</span><span>${id === gs.h ? "👑 Host" : "Ready"}</span></li>`;
+        })
         .join("");
       lobbyStartBtn.style.display = isHost ? "inline-block" : "none";
       lobbyHint.textContent = isHost
@@ -470,7 +488,10 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
         roundAgainBtn.style.display = isHost ? "inline-block" : "none";
       }
       roundStatsBody.innerHTML = scoreList
-        .map(([n, pts, id, hold]) => `<tr><td>${id === me ? "▶ " : ""}${n}</td><td>${pts}</td><td>${hold ?? 0}s</td></tr>`)
+        .map(([n, pts, id, hold, team]) => {
+          const tIcon = team === 1 ? "🔴 " : team === 2 ? "🟢 " : "";
+          return `<tr><td>${id === me ? "▶ " : ""}${tIcon}${n}</td><td>${pts}</td><td>${hold ?? 0}s</td></tr>`;
+        })
         .join("");
       if (document.pointerLockElement) document.exitPointerLock();
     } else {
@@ -483,7 +504,7 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
     specBanner.style.display = isSpec && ph === "playing" ? "block" : "none";
 
     if (ph === "playing" && meMeta && !isSpec) {
-      const [, stamina, , nearFire, boosted, stunned, dashCd, throwCd, chilled, dashing, portalCd] = meMeta;
+      const [, stamina, , nearFire, boosted, stunned, dashCd, throwCd, chilled, dashing, portalCd, slipping] = meMeta;
       staminaWrap.style.display = "flex";
       staminaFill.style.width = `${Math.max(0, Math.min(100, stamina))}%`;
       staminaFill.style.background =
@@ -507,6 +528,7 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
       if (boosted) chips.push("⚡ Frost Boost!");
       if (chilled) chips.push("🥶 Chilled (Slow)");
       if (dashing) chips.push("💨 Snow Dash!");
+      if (slipping) chips.push("🍌 Slipping!");
       if (portalCd > 0) chips.push(`🌀 Portal: ${portalCd}s`);
       if (stunned) chips.push("💫 Stunned by Krampus!");
       statusChips.innerHTML = chips.map((c) => `<span class="chip">${c}</span>`).join("");
@@ -530,30 +552,35 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
     const holderName = (gs.p.find((r) => r[0] === holderId) || [])[3];
     let giftLine;
     if (holderId === me) {
-      if (gs.sh && gs.sh[2]) {
+      if (mode === "chaos" && gs.fb !== null) {
+        giftLine = `💣 FRUITCAKE FUSE: ${gs.fb.toFixed(1)}s — PASS IT BEFORE IT BLOWS!`;
+      } else if (gs.sh && gs.sh[2]) {
         const pct = Math.round((gs.sh[3] || 0) * 100);
         giftLine = pct > 0
           ? `EXTRACTING AT ${gs.sh[5].toUpperCase()}... ${pct}%`
           : `YOU have the Gift! Reach ${gs.sh[5]} Shrine to Extract (+12 pts)!`;
       } else {
-        giftLine = krampusDist < 45 ? "KRAMPUS IS RIGHT BEHIND YOU!" : "YOU have the Gift! Survive until Shrine opens!";
+        giftLine = mode === "krampus" && krampusDist < 45 ? "KRAMPUS IS RIGHT BEHIND YOU!" : "YOU have the Gift! Survive!";
       }
     } else if (holderId) {
-      if (gs.sh && gs.sh[2] && gs.sh[3] > 0.05) {
+      if (mode === "chaos" && gs.fb !== null) {
+        giftLine = `💣 ${holderName} holds the Fruitcake (${gs.fb.toFixed(1)}s)!`;
+      } else if (gs.sh && gs.sh[2] && gs.sh[3] > 0.05) {
         giftLine = `⚠️ ${holderName} IS EXTRACTING AT ${gs.sh[5].toUpperCase()} (${Math.round(gs.sh[3] * 100)}%)! STOP THEM!`;
       } else {
-        giftLine = `${holderName} has the Cursed Gift!`;
+        giftLine = `${holderName} has the Gift!`;
       }
     } else if (gx !== null) {
-      giftLine = gs.z ? "The Cursed Gift is nearby! Grab it!" : "Cursed Gift revealed! Grab it!";
+      giftLine = gs.z ? "The Gift is nearby! Grab it!" : "Gift revealed! Grab it!";
     } else {
-      giftLine = "Search inside the crimson aurora zone!";
+      giftLine = "Search inside the aurora zone!";
     }
     const shrineNote = ph === "playing" && gs.sh && !gs.sh[2] ? `  ·  Shrine in ${gs.sh[4]}s` : "";
+    const teamBanner = mode === "team" && gs.ts ? `🔴 Elves ${gs.ts[0]}  vs  🟢 Grinches ${gs.ts[1]}  ·  ` : "";
 
     hud.textContent =
       ph === "playing"
-        ? `Round ${round}/${total}  ·  ${mmss(left)}${shrineNote}\n${giftLine}`
+        ? `${teamBanner}Round ${round}/${total}  ·  ${mmss(left)}${shrineNote}\n${giftLine}`
         : ph === "intro"
         ? `Round ${round}/${total}  ·  Look up at Santa!`
         : "";
@@ -575,9 +602,11 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
     }
 
     board.style.display = ph === "lobby" ? "none" : "block";
+    const teamHeader = mode === "team" && gs.ts ? `🔴 Elves: ${gs.ts[0]}  🟢 Grinches: ${gs.ts[1]}\n` : "";
     board.textContent =
+      teamHeader +
       "Scores\n" +
-      scoreList.map(([n, p, id]) => `${id === me ? "▶ " : ""}${n}: ${p}`).join("\n");
+      scoreList.map(([n, p, id, , team]) => `${id === me ? "▶ " : ""}${team === 1 ? "🔴" : team === 2 ? "🟢" : ""}${n}: ${p}`).join("\n");
   }
 
   if (playing && offline) {
