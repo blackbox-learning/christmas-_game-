@@ -52,6 +52,11 @@ async def index():
     return FileResponse(str(STATIC_DIR / "index.html"))
 
 
+@app.get("/healthz")
+async def healthz():
+    return {"ok": True}
+
+
 async def refuse(ws: WebSocket, text: str) -> None:
     await ws.send_text(json.dumps({"error": text}))
     await ws.close()

@@ -21,9 +21,10 @@ let handlers = {
 };
 
 function openSocket() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
   const q = wantCreate ? "&create=1" : "&room=" + encodeURIComponent(room);
   ws = new WebSocket(
-    `ws://${location.host}/ws?name=${encodeURIComponent(currentName)}&token=${token}${q}`
+    `${proto}://${location.host}/ws?name=${encodeURIComponent(currentName)}&token=${token}${q}`
   );
   ws.onopen = () => {
     offline = false;
