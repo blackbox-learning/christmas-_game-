@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Steal the Presents</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<canvas id="game"></canvas><canvas id="snow"></canvas>
+
+<!-- MENU -->
+<section id="menu" class="screen active">
+  <div class="logo"><span class="gift">🎁</span><div><b>STEAL THE</b><i>PRESENTS</i></div></div>
+  <canvas id="menuElf" width="260" height="300"></canvas>
+  <div class="panel menuPanel">
+    <label class="field">Your name<input id="nameIn" maxlength="14" placeholder="Elf name" autocomplete="off"></label>
+    <button class="btn big green" id="btnCreate">🎄 Create Room</button>
+    <div class="row"><input id="codeIn" maxlength="4" placeholder="CODE" autocomplete="off"><button class="btn red" id="btnJoin">Join Room</button></div>
+    <div class="row"><button class="btn" id="btnHow">❓ How to Play</button><button class="btn" id="btnSet">⚙ Settings</button></div>
+    <div class="row"><button class="btn small tog" id="tgSound">🔊 Sound</button><button class="btn small tog" id="tgMusic">🎵 Music</button></div>
+    <p class="err" id="menuErr"></p>
+  </div>
+  <p class="hint">Tip: “Play” = create a room and press Start — friends join with your 4-letter code.</p>
+</section>
+
+<!-- LOBBY -->
+<section id="lobby" class="screen">
+  <div class="panel lobbyPanel">
+    <h2>Game Lobby</h2>
+    <div class="codeBox">Room code <b id="roomCode">----</b><button class="btn small" id="btnCopy">📋 Copy</button></div>
+    <div class="count"><span id="pCount">1</span>/6 players</div>
+    <div id="plist"></div>
+    <div class="row lobbyOpts"><label>Match <select id="durSel"><option value="5">5 min</option><option value="3">3 min</option></select></label>
+      <button class="btn small" id="btnTeam">⇄ Switch team</button></div>
+    <div class="row"><button class="btn green big" id="btnReady">✔ Ready</button><button class="btn gold big" id="btnStart">▶ Start Game</button></div>
+    <button class="btn" id="btnLeave">⟵ Leave Room</button>
+    <p class="err" id="lobbyErr"></p>
+  </div>
+</section>
+
+<!-- HUD -->
+<section id="hud" class="screen">
+  <div id="topbar"><div class="score red">🎁 <b id="sRed">0</b></div><div class="timer">⏱ <b id="timer">05:00</b></div><div class="score green"><b id="sGreen">0</b> 🎁</div></div>
+  <div id="mission" class="glass"><h4>⭐ Your Mission</h4><ul><li id="m1">Steal enemy presents</li><li id="m2">Bring them back home</li><li id="m3">Be the highest scorer!</li></ul>
+    <div id="status"></div></div>
+  <div id="miniWrap"><canvas id="mini" width="220" height="150"></canvas><button id="miniBtn">M</button></div>
+  <div id="powers">
+    <button class="pbtn" data-k="speed"><i>⚡</i><span>Speed Boost</span><em>0</em></button>
+    <button class="pbtn" data-k="power"><i>❄</i><span>Snowball Power</span><em>0</em></button>
+    <button class="pbtn" data-k="shield"><i>🛡</i><span>Shield (5s)</span><em>0</em></button>
+  </div>
+  <div id="joy"><div id="knob"></div></div>
+  <div id="chat"><div id="chatLog"></div><input id="chatIn" maxlength="100" placeholder="Press Enter to chat…" autocomplete="off"></div>
+  <div id="progress">🎁 <b id="carry">0</b>/3 <small id="deliv"></small></div>
+  <div id="actions">
+    <button class="abtn" id="bJump">⤒<span>Jump</span></button><button class="abtn" id="bInt">✋<span>Grab</span></button>
+    <button class="abtn" id="bDash">💨<span>Dash</span><u id="dashCd"></u></button>
+    <button class="abtn throw" id="bThrow">⚪<span>Throw</span></button>
+    <button class="abtn" id="bEmote">😎<span>Emote</span></button>
+  </div>
+  <div id="emoteWheel"></div>
+  <div id="toast"></div>
+  <button id="pauseBtn">⏸</button>
+</section>
+
+<!-- OVERLAYS -->
+<section id="pause" class="screen overlay"><div class="panel"><h2>Paused</h2><p class="small">The match keeps running for everyone else.</p>
+  <button class="btn green big" id="pResume">Resume</button><button class="btn" id="pSet">⚙ Settings</button><button class="btn" id="pCtl">🎮 Controls</button><button class="btn red" id="pLeave">Leave Match</button></div></section>
+<section id="howto" class="screen overlay"><div class="panel wide"><h2>How to Play</h2>
+  <p>Two teams of elves. <b>Steal presents</b> from the neutral piles and the enemy base, carry them (max 3, slows you down) and <b>deliver them to your own base</b>. Highest score when the clock ends wins.</p>
+  <p>🎅 <b>Santa</b> only catches elves he can <i>see</i>: buildings & trees block his view, bushes hide you, invisibility helps. Caught elves drop their presents and respawn after a few seconds.</p>
+  <p>❄ Snowballs knock rivals back and make them drop a present. 🌀 Glowing tunnel hatches teleport you across the map.</p>
+  <table class="keys"><tr><td>WASD / Arrows</td><td>Move</td><td>Mouse / Click</td><td>Aim / Throw</td></tr><tr><td>Space</td><td>Jump</td><td>Shift</td><td>Dash</td></tr>
+  <tr><td>E</td><td>Grab / steal</td><td>Q</td><td>Emote</td></tr><tr><td>1 · 2 · 3</td><td>Speed · Snowball power · Shield</td><td>Enter</td><td>Chat</td></tr></table>
+  <p class="small">Mobile: left joystick to move, tap the playfield to aim &amp; throw, or use the buttons.</p>
+  <button class="btn green big" data-close>Got it</button></div></section>
+<section id="settings" class="screen overlay"><div class="panel"><h2>Settings</h2>
+  <label class="field">Music volume<input type="range" id="volMusic" min="0" max="100" value="50"></label>
+  <label class="field">Sound volume<input type="range" id="volSfx" min="0" max="100" value="80"></label>
+  <label class="field chk"><input type="checkbox" id="shakeChk" checked> Screen shake</label>
+  <label class="field chk"><input type="checkbox" id="snowChk" checked> Snowfall</label>
+  <button class="btn green big" data-close>Done</button></div></section>
+<section id="results" class="screen overlay"><div class="panel wide"><h2 id="resTitle">Results</h2><div id="resScore"></div>
+  <table id="resTable"></table><div class="row"><button class="btn gold big" id="btnAgain">🔁 Play Again</button><button class="btn big" id="btnToLobby">Return to Lobby</button></div><p class="small" id="resNote"></p></div></section>
+<div id="banner"></div>
+<script src="/socket.io/socket.io.js"></script><script src="game.js"></script>
+</body></html>
