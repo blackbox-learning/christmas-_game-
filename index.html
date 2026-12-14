@@ -43,7 +43,7 @@ const GAMES = [
     by:      "Amrithesh",
     drawing: "car",
     picture: "assets/games/grand-prix.jpg",
-    port:    3000,
+    link:    "https://games-qi0g.onrender.com/",
   },
 
   {
@@ -51,7 +51,7 @@ const GAMES = [
     by:      "Yadhu",
     drawing: "gift",
     picture: "assets/games/gift-chase.jpg",
-    port:    8000,
+    link:    "https://christmas-game-hin3.onrender.com/",
   },
 
   {
@@ -82,9 +82,32 @@ const GAMES = [
     title:   "Steal the Present",
     by:      "Mustafa",
     drawing: "gift",
+    picture: "assets/games/steal-the-present.jpg",
     link:    "https://steal-the-present.onrender.com/",
   },
-  { by: "Nithin" },
+
+  {
+    title:   "Santa's Present Catch",
+    by:      "Adithyan",
+    drawing: "stocking",
+    picture: "assets/games/present-catch.jpg",
+    link:    "adithyan/Santa%27s%20Present%20Catch.html",
+  },
+
+  {
+    title:   "Santa's Sky Run",
+    by:      "Adithyan",
+    drawing: "tree",
+    picture: "assets/games/sky-run.jpg",
+    link:    "adithyan/Santa%27s%20Sky%20Run.html",
+  },
+  {
+    title:   "Santa's Successor",
+    by:      "Nithin",
+    drawing: "candle",
+    picture: "assets/games/santas-successor.jpg",
+    link:    "https://santas-successor.onrender.com/siege/",
+  },
   { by: "Saravana" },
 
 ];
@@ -520,7 +543,7 @@ const GAMES = [
   mark();
 
   // Students whose game is not ready yet
-  const waiting = games.filter(game => !isReady(game)).map(game => game.title && game.by ? `${game.title} by ${game.by}` : game.title || game.by).filter(Boolean);
+  const waiting = games.filter(game => !isReady(game)).map(game => game.by || game.title).filter(Boolean);
   if (waiting.length) {
     const soon = document.getElementById("soon");
     document.getElementById("soon-text").append(el("b", "", "More games coming soon"), "from " + new Intl.ListFormat("en").format(waiting));
