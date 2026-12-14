@@ -2914,5 +2914,41 @@
       "y": 2015,
       "r": 26
     }
+  ],
+  "portals": [
+    {
+      "x": 1750,
+      "y": 1350
+    },
+    {
+      "x": 6150,
+      "y": 1400
+    },
+    {
+      "x": 3800,
+      "y": 4220
+    }
+  ],
+  "shrines": [
+    {
+      "name": "Central Square",
+      "x": 3800,
+      "y": 2460
+    },
+    {
+      "name": "Church Courtyard",
+      "x": 5560,
+      "y": 1280
+    },
+    {
+      "name": "Timber Mill Yard",
+      "x": 2540,
+      "y": 3780
+    },
+    {
+      "name": "East Village Green",
+      "x": 6600,
+      "y": 2700
+    }
   ]
 }

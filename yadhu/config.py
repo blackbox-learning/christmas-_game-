@@ -10,7 +10,7 @@ MAP_DATA_PATH = STATIC_DIR / "map.json"
 
 @dataclass(frozen=True)
 class GameConfig:
-    """Tunable gameplay, hazard, Krampus AI, event, and server parameters."""
+    """Tunable gameplay, hazard, Krampus AI, shrine, portal, and server parameters."""
 
     # Movement & simulation (tuned for 8000x5400 map: ~35s crossing)
     speed: float = 215.0            # base map units per second
@@ -29,47 +29,57 @@ class GameConfig:
     dash_cooldown_s: float = 5.5
     dash_stamina_cost: float = 22.0
 
-    # Snowballs
-    snowball_speed: float = 520.0
-    snowball_radius: float = 15.0
+    # Tactical snowballs
+    snowball_speed: float = 540.0
+    snowball_radius: float = 16.0
     snowball_ttl_s: float = 0.95
-    snowball_cooldown_s: float = 2.6
-    snowball_slow_mult: float = 0.52
-    snowball_slow_dur_s: float = 1.6
+    snowball_cooldown_s: float = 2.4
+    snowball_slow_mult: float = 0.45
+    snowball_slow_dur_s: float = 1.8
+    snowball_holder_pts: int = 1
+    snowball_krampus_stun_s: float = 1.6
 
     # Bonus presents (risk/reward side objectives)
     bonus_gift_count: int = 3
     bonus_gift_pts: int = 2
     bonus_gift_pick_r: float = 32.0
-    bonus_gift_respawn_s: float = 24.0
+    bonus_gift_respawn_s: float = 20.0
+
+    # Extraction Shrine & Fast-Travel Snow Portals
+    shrine_activate_s: float = 18.0 # seconds into play when extraction shrine opens
+    shrine_radius: float = 90.0
+    shrine_capture_s: float = 3.0   # seconds holder must stay inside to extract & win
+    extract_points: int = 12
+    portal_radius: float = 42.0
+    portal_cooldown_s: float = 12.0
 
     # Dynamic night events
-    event_interval_s: float = 38.0
+    event_interval_s: float = 28.0
     event_dur_s: float = 14.0
     blood_moon_steal_pts: int = 2
 
     # Environmental hazards & pickups
-    snowdrift_slow: float = 0.62    # speed multiplier inside deep snowdrifts
-    ice_speed_mult: float = 1.12    # speed bonus on frozen lake
-    ice_accel: float = 3.2          # slippery traction rate on lake
-    bonfire_regen_mult: float = 2.2 # stamina regen multiplier near bonfire
+    snowdrift_slow: float = 0.62
+    ice_speed_mult: float = 1.12
+    ice_accel: float = 3.2
+    bonfire_regen_mult: float = 2.2
     bonfire_krampus_slow: float = 0.65
-    boost_mult: float = 1.32        # peppermint frost-dash speed multiplier
+    boost_mult: float = 1.32
     boost_dur_s: float = 3.5
-    boost_respawn_s: float = 22.0
+    boost_respawn_s: float = 20.0
     boost_pick_r: float = 32.0
 
     # Gift / Cursed Relic & steal rules
-    pick_radius: float = 32.0       # distance to pick up dropped relic
-    steal_radius: float = 28.0      # distance to steal from holder
-    protect_s: float = 2.0          # seconds after grab before steal is allowed
-    holder_slow: float = 0.9        # holder speed multiplier (10% slower)
+    pick_radius: float = 32.0
+    steal_radius: float = 28.0
+    protect_s: float = 2.0
+    holder_slow: float = 0.9
 
     # Krampus stalker AI
     krampus_base_speed: float = 165.0
     krampus_max_speed: float = 208.0
     krampus_surge_speed: float = 240.0
-    krampus_surge_interval_s: float = 18.0
+    krampus_surge_interval_s: float = 16.0
     krampus_surge_dur_s: float = 3.5
     krampus_catch_r: float = 34.0
     krampus_stun_s: float = 1.8
@@ -82,16 +92,16 @@ class GameConfig:
     intro_s: float = 10.0
     sleigh_drop_t: float = 6.2
     zone_radii: tuple[int, ...] = (720, 480, 300, 160, 0)
-    zone_step_s: float = 20.0
+    zone_step_s: float = 16.0
     gift_reveal_dist: float = 620.0
-    holder_pulse_s: float = 12.0
+    holder_pulse_s: float = 10.0
 
     # Rounds, scoring & lifecycle
-    rounds: int = 5
-    round_s: int = 180
+    rounds: int = 3
+    round_s: int = 90
     countdown_s: int = 3
     result_s: int = 7
-    win_points: int = 10
+    win_points: int = 8
     hold_bonus_s: float = 10.0
     grace_s: float = 15.0
     heartbeat_timeout_s: float = 12.0

@@ -783,8 +783,62 @@ function registerCameraColliders(map) {
 
 const bonfireFlames = [];
 const boostMeshes = [];
+const portalRings = [];
 let villageWindowMesh = null;
 let villageLampBulbs = null;
+
+// Extraction Shrine visuals (base ring + 4 rune pillars + sky beam + capture ring)
+const shrineGroup = new THREE.Group();
+const shrineBaseRing = new THREE.Mesh(
+  new THREE.RingGeometry(8.4, 9.2, 36),
+  new THREE.MeshBasicMaterial({
+    color: 0x38f2b8,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  })
+);
+shrineBaseRing.rotation.x = -Math.PI / 2;
+shrineBaseRing.position.y = 0.08;
+
+const shrineProgRing = new THREE.Mesh(
+  new THREE.CircleGeometry(8.4, 36),
+  new THREE.MeshBasicMaterial({
+    color: 0xffe066,
+    transparent: true,
+    opacity: 0.35,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  })
+);
+shrineProgRing.rotation.x = -Math.PI / 2;
+shrineProgRing.position.y = 0.09;
+shrineProgRing.scale.setScalar(0.01);
+
+const shrineSkyBeam = new THREE.Mesh(
+  new THREE.CylinderGeometry(1.6, 2.8, 120, 16, 1, true),
+  new THREE.MeshBasicMaterial({
+    color: 0x45f5b8,
+    transparent: true,
+    opacity: 0.28,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  })
+);
+shrineSkyBeam.position.y = 60;
+shrineGroup.add(shrineBaseRing, shrineProgRing, shrineSkyBeam);
+const shrinePillarMat = new THREE.MeshLambertMaterial({ color: 0x4a5b6e, emissive: 0x10332a });
+for (let i = 0; i < 4; i++) {
+  const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
+  const pil = new THREE.Mesh(new THREE.BoxGeometry(0.9, 4.4, 0.9), shrinePillarMat);
+  pil.position.set(Math.cos(ang) * 9.0, 2.2, Math.sin(ang) * 9.0);
+  shrineGroup.add(pil);
+}
+shrineGroup.visible = false;
+scene.add(shrineGroup);
 
 // Pools for flying snowballs & bonus presents
 const snowballPool = [];
@@ -895,6 +949,40 @@ function buildHazardsAndPickups(map) {
     crystal.position.set(bx, 1.85, bz);
     scene.add(crystal);
     boostMeshes.push(crystal);
+  }
+
+  // Fast-travel Snow Portals
+  portalRings.length = 0;
+  const portalMat = new THREE.MeshBasicMaterial({
+    color: 0x52d8ff,
+    transparent: true,
+    opacity: 0.78,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const portalCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xb066ff,
+    transparent: true,
+    opacity: 0.45,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  for (const pt of map.portals || []) {
+    const px = pt.x * SCALE;
+    const pz = pt.y * SCALE;
+    const g = new THREE.Group();
+    g.position.set(px, 0.10, pz);
+    const outer = new THREE.Mesh(new THREE.RingGeometry(3.2, 4.2, 24), portalMat);
+    outer.rotation.x = -Math.PI / 2;
+    const inner = new THREE.Mesh(new THREE.RingGeometry(1.2, 2.5, 6), portalCoreMat);
+    inner.rotation.x = -Math.PI / 2;
+    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0), portalMat);
+    orb.position.y = 2.0;
+    g.add(outer, inner, orb);
+    scene.add(g);
+    portalRings.push({ group: g, inner, orb });
   }
 }
 
@@ -1200,6 +1288,28 @@ export function updateGift(gs, meshes, timeSec, dt = 0.016) {
     } else {
       m.visible = false;
     }
+  }
+
+  // Extraction Shrine visuals
+  if (isPlaying && gs.sh) {
+    const [sx, sy, active, prog] = gs.sh;
+    shrineGroup.visible = true;
+    shrineGroup.position.set(sx * SCALE, 0, sy * SCALE);
+    shrineSkyBeam.visible = Boolean(active);
+    shrineBaseRing.material.color.setHex(active ? 0x45f5b8 : 0x5c728a);
+    shrineBaseRing.material.opacity = active ? 0.72 + Math.sin(timeSec * 4) * 0.16 : 0.35;
+    shrineProgRing.visible = Boolean(active) && prog > 0.01;
+    shrineProgRing.scale.setScalar(Math.max(0.02, prog));
+  } else {
+    shrineGroup.visible = false;
+  }
+
+  // Rotate fast-travel portals
+  for (let i = 0; i < portalRings.length; i++) {
+    const pr = portalRings[i];
+    pr.inner.rotation.z = timeSec * 1.8;
+    pr.orb.rotation.y = timeSec * 2.2;
+    pr.orb.position.y = 1.9 + Math.sin(timeSec * 3 + i) * 0.25;
   }
 
   // Search zone aurora when unheld

@@ -167,7 +167,7 @@ function frame(now) {
   const gs = latestSnapshot();
   const holderId = gs ? gs.g[2] : 0;
 
-  updatePlayers(samplePlayers(), scene, dt, camera.position, holderId);
+  updatePlayers(samplePlayers(dt), scene, dt, camera.position, holderId);
 
   const session = getSessionState();
   const { me } = session;
@@ -210,6 +210,14 @@ function frame(now) {
       } else if (kind === "snowball") {
         playSnowballHit();
         triggerSnowPuff(ex, ey, 0xe8f6ff);
+      } else if (kind === "extract" || kind === "shrine_open") {
+        playPickup();
+        triggerSnowPuff(ex, ey, 0x45f5b8);
+        triggerFlash("#45f5b8", 0.35);
+      } else if (kind === "portal") {
+        playDash();
+        triggerSnowPuff(ex, ey, 0x52d8ff);
+        triggerFlash("#52d8ff", 0.20);
       } else if (kind.startsWith("event_")) {
         playNightEvent();
         triggerFlash(kind === "event_blood_moon" ? "#ff3030" : "#b8dcff", 0.28);

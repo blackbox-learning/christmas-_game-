@@ -38,6 +38,8 @@ class GameMap:
     snowdrifts: tuple[tuple[float, float, float], ...]
     bonfires: tuple[tuple[float, float, float], ...]  # x, y, aura_r
     boost_spots: tuple[tuple[float, float], ...]
+    portals: tuple[tuple[float, float], ...]
+    shrines: tuple[tuple[str, float, float], ...]
     gift_edge_margin: float
     gift_min_spawn_dist: float
     gift_obstacle_margin: float
@@ -139,6 +141,14 @@ def load_map(path: Path = MAP_DATA_PATH, cell_size: int = CONFIG.spatial_cell_si
         (float(bs["x"]), float(bs["y"]))
         for bs in raw.get("boosts", [])
     )
+    portals = tuple(
+        (float(pt["x"]), float(pt["y"]))
+        for pt in raw.get("portals", [])
+    )
+    shrines = tuple(
+        (str(sh["name"]), float(sh["x"]), float(sh["y"]))
+        for sh in raw.get("shrines", [])
+    )
 
     grid = SpatialGrid(width, height, cell_size=cell_size)
     box_colliders: list[BoxCollider] = []
@@ -215,6 +225,8 @@ def load_map(path: Path = MAP_DATA_PATH, cell_size: int = CONFIG.spatial_cell_si
         snowdrifts=snowdrifts,
         bonfires=bonfires,
         boost_spots=boost_spots,
+        portals=portals,
+        shrines=shrines,
         gift_edge_margin=float(gift["edgeMargin"]),
         gift_min_spawn_dist=float(gift["minSpawnDist"]),
         gift_obstacle_margin=float(gift["obstacleMargin"]),

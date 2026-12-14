@@ -1,4 +1,4 @@
-"""Room state machine, Krampus AI, snowballs, dash, night events, and scoring."""
+"""Room state machine, Extraction Shrine, Portals, Krampus AI, snowballs, and scoring."""
 
 import json
 import math
@@ -47,6 +47,7 @@ class Room:
         self.snowballs: list[dict] = []
         self.next_sb_id = 1
         self.night_event = {"kind": "", "until": 0.0, "next_at": 0.0}
+        self.shrine = {"name": "", "x": 3800.0, "y": 2460.0, "active": False, "progress": 0.0}
         kx, ky = self.game_map.krampus_spawn
         self.krampus = {
             "x": kx,
@@ -84,6 +85,13 @@ class Room:
         for _ in range(self.cfg.bonus_gift_count):
             bx, by = self.game_map.free_spot()
             self.bonus_gifts.append({"x": bx, "y": by, "ready_at": 0.0})
+
+    def _pick_shrine(self) -> None:
+        if self.game_map.shrines:
+            name, sx, sy = random.choice(self.game_map.shrines)
+            self.shrine = {"name": name, "x": sx, "y": sy, "active": False, "progress": 0.0}
+        else:
+            self.shrine = {"name": "Village Square", "x": 3800.0, "y": 2460.0, "active": False, "progress": 0.0}
 
     def _build_sleigh_path(self) -> dict:
         gx, gy = self.gift["x"], self.gift["y"]
@@ -178,6 +186,7 @@ class Room:
             p["dash_until"] = 0.0
             p["dash_cd"] = 0.0
             p["throw_cd"] = 0.0
+            p["portal_cd"] = 0.0
             p["spectator"] = False
             if i not in self.scores:
                 self.scores[i] = {"name": p["name"], "pts": 0, "hold": 0.0}
@@ -187,6 +196,7 @@ class Room:
             b["ready_at"] = 0.0
         self.snowballs.clear()
         self._spawn_bonus_gifts()
+        self._pick_shrine()
         self.night_event = {
             "kind": "",
             "until": 0.0,
@@ -214,16 +224,23 @@ class Room:
         self.game["round"] = 0
         self.start_round(now)
 
-    def end_round(self, now: float) -> None:
-        winner = self.gift["holder"]
-        if winner in self.scores:
-            self.scores[winner]["pts"] += self.cfg.win_points
+    def end_round(self, now: float, extracted_by: int = 0) -> None:
+        if extracted_by and extracted_by in self.scores:
+            self.scores[extracted_by]["pts"] += self.cfg.extract_points
             self.game["msg"] = (
-                f'{self.scores[winner]["name"]} survived round {self.game["round"]} with the Cursed Gift!  '
-                f'(+{self.cfg.win_points})'
+                f'{self.scores[extracted_by]["name"]} EXTRACTED the Cursed Gift at {self.shrine["name"]}!  '
+                f'(+{self.cfg.extract_points})'
             )
         else:
-            self.game["msg"] = f'Nobody held the Cursed Gift when round {self.game["round"]} ended.'
+            winner = self.gift["holder"]
+            if winner in self.scores:
+                self.scores[winner]["pts"] += self.cfg.win_points
+                self.game["msg"] = (
+                    f'{self.scores[winner]["name"]} survived round {self.game["round"]} with the Cursed Gift!  '
+                    f'(+{self.cfg.win_points})'
+                )
+            else:
+                self.game["msg"] = f'Nobody held the Cursed Gift when round {self.game["round"]} ended.'
         self.game["phase"] = "round_end"
         self.game["until"] = now + self.cfg.result_s
 
@@ -253,6 +270,55 @@ class Room:
             self.night_event["until"] = now + self.cfg.event_dur_s
             self.night_event["next_at"] = now + self.cfg.event_dur_s + self.cfg.event_interval_s
             self.emit_event(NIGHT_EVENT_MSGS[kind], f"event_{kind}", self.game_map.width / 2, self.game_map.height / 2)
+
+    def _update_shrine(self, now: float, dt: float) -> bool:
+        """Activate extraction shrine and handle holder capture. Returns True if round extracted."""
+        if not self.shrine["active"] and now - self.game["play_start"] >= self.cfg.shrine_activate_s:
+            self.shrine["active"] = True
+            self.emit_event(
+                f'⛩️ Extraction Shrine opened at {self.shrine["name"]}!',
+                "shrine_open",
+                self.shrine["x"],
+                self.shrine["y"],
+            )
+        if not self.shrine["active"]:
+            return False
+
+        holder_id = self.gift["holder"]
+        holder = self.players.get(holder_id) if holder_id else None
+        if holder and holder["online"] and not holder["spectator"]:
+            if math.hypot(holder["x"] - self.shrine["x"], holder["y"] - self.shrine["y"]) <= self.cfg.shrine_radius:
+                self.shrine["progress"] += dt
+                if self.shrine["progress"] >= self.cfg.shrine_capture_s:
+                    self.emit_event(
+                        f'🏆 {holder["name"]} extracted the Cursed Gift!',
+                        "extract",
+                        self.shrine["x"],
+                        self.shrine["y"],
+                    )
+                    self.end_round(now, extracted_by=holder_id)
+                    return True
+                return False
+
+        self.shrine["progress"] = max(0.0, self.shrine["progress"] - dt * 0.7)
+        return False
+
+    def _update_portals(self, now: float) -> None:
+        portals = self.game_map.portals
+        if len(portals) < 2:
+            return
+        for p in self.players.values():
+            if not p["online"] or p["spectator"] or now < p["stun_until"] or now < p["portal_cd"]:
+                continue
+            for idx, (px, py) in enumerate(portals):
+                if math.hypot(p["x"] - px, p["y"] - py) <= self.cfg.portal_radius:
+                    nx, ny = portals[(idx + 1) % len(portals)]
+                    p["x"], p["y"] = nx + 55.0, ny
+                    p["vx"] = p["vy"] = 0.0
+                    p["portal_cd"] = now + self.cfg.portal_cooldown_s
+                    resolve_player_bounds_and_obstacles(p, self.game_map, self.cfg.player_radius, iterations=2)
+                    self.emit_event(f'🌀 {p["name"]} warped through a Snow Portal!', "portal", nx, ny)
+                    break
 
     def _update_boosts_and_bonuses(self, now: float) -> None:
         for b in self.boosts:
@@ -291,6 +357,7 @@ class Room:
     def _update_snowballs(self, now: float, dt: float) -> None:
         min_x, min_y, max_x, max_y = self.game_map.bounds
         kept = []
+        k = self.krampus
         for sb in self.snowballs:
             if now >= sb["until"]:
                 continue
@@ -301,6 +368,14 @@ class Room:
             if not is_spot_clear(sb["x"], sb["y"], 4.0, self.game_map):
                 continue
 
+            # Hit Krampus -> temporary freeze/stun!
+            if math.hypot(k["x"] - sb["x"], k["y"] - sb["y"]) <= self.cfg.snowball_radius + self.cfg.krampus_radius:
+                k["pause_until"] = max(k["pause_until"], now + self.cfg.snowball_krampus_stun_s)
+                k["enraged"] = False
+                owner_name = self.players.get(sb["owner"], {}).get("name", "Someone")
+                self.emit_event(f'❄️ {owner_name} froze Krampus with a snowball!', "snowball", k["x"], k["y"])
+                continue
+
             hit = False
             for pid, p in self.players.items():
                 if pid == sb["owner"] or not p["online"] or p["spectator"]:
@@ -308,7 +383,11 @@ class Room:
                 if math.hypot(p["x"] - sb["x"], p["y"] - sb["y"]) <= self.cfg.snowball_radius + self.cfg.player_radius:
                     p["chilled_until"] = now + self.cfg.snowball_slow_dur_s
                     owner_name = self.players.get(sb["owner"], {}).get("name", "Someone")
-                    self.emit_event(f'{owner_name} pelted {p["name"]} with a snowball!', "snowball", sb["x"], sb["y"])
+                    extra = ""
+                    if pid == self.gift["holder"] and sb["owner"] in self.scores:
+                        self.scores[sb["owner"]]["pts"] += self.cfg.snowball_holder_pts
+                        extra = f" (+{self.cfg.snowball_holder_pts} pt)"
+                    self.emit_event(f'{owner_name} pelted {p["name"]}!{extra}', "snowball", sb["x"], sb["y"])
                     hit = True
                     break
             if not hit:
@@ -338,7 +417,7 @@ class Room:
         if holder:
             target_x, target_y = holder["x"], holder["y"]
         else:
-            best_d = 420.0
+            best_d = 460.0
             nearest = None
             for p in self.players.values():
                 if not p["online"] or p["spectator"] or now < p["stun_until"]:
@@ -544,11 +623,12 @@ class Room:
             game["until"] = now + self.cfg.round_s
         elif phase == "playing":
             self._update_night_events(now)
+            self._update_portals(now)
             self._update_boosts_and_bonuses(now)
             self._update_snowballs(now, dt)
             self.update_gift(now, dt)
             self._update_krampus(now, dt)
-            if now >= game["until"]:
+            if not self._update_shrine(now, dt) and now >= game["until"]:
                 self.end_round(now)
         elif phase == "round_end" and now >= game["until"]:
             if game["round"] >= self.cfg.rounds:
@@ -619,6 +699,14 @@ class Room:
         if phase == "playing":
             k = self.krampus
             base["k"] = [round(k["x"], 1), round(k["y"], 1), 1 if k["enraged"] else 0, 1 if now < k["pause_until"] else 0]
+            base["sh"] = [
+                round(self.shrine["x"]),
+                round(self.shrine["y"]),
+                1 if self.shrine["active"] else 0,
+                round(min(1.0, self.shrine["progress"] / self.cfg.shrine_capture_s), 2),
+                max(0, math.ceil(self.cfg.shrine_activate_s - (now - game["play_start"]))),
+                self.shrine["name"],
+            ]
             if self.snowballs:
                 base["sb"] = [[sb["id"], round(sb["x"], 1), round(sb["y"], 1)] for sb in self.snowballs]
             ready_bg = [[round(bg["x"]), round(bg["y"])] for bg in self.bonus_gifts if now >= bg["ready_at"]]
@@ -679,6 +767,7 @@ class Room:
                 round(max(0.0, p["throw_cd"] - now), 1),
                 1 if now < p["chilled_until"] else 0,
                 1 if now < p["dash_until"] else 0,
+                round(max(0.0, p["portal_cd"] - now), 1),
             ]
         return json.dumps(payload)
 
