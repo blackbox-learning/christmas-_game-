@@ -1,0 +1,44 @@
+// Headless multiplayer smoke test: real Socket.IO clients against the real server.
+process.env.PORT = process.env.PORT || '3111';
+const { server, _t } = require('../server');
+const ioc = require('socket.io-client');
+const url = 'http://localhost:' + process.env.PORT;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? '  PASS ' : '  FAIL ') + m); };
+const mk = () => new Promise(r => { const s = ioc(url, { transports: ['websocket'] }); s.snap = null; s.on('snap', x => s.snap = x); s.on('connect', () => r(s)); });
+const once = (s, e) => new Promise(r => s.once(e, r));
+(async () => {
+  const A = await mk(), B = await mk(); // two independent sessions = two "computers"
+  A.emit('createRoom', { name: 'Alice', duration: 5 }); const ja = await once(A, 'joined');
+  B.emit('joinRoom', { code: ja.code, name: 'Bob' }); const jb = await once(B, 'joined');
+  const room = _t.rooms.get(ja.code); const [pa, pb] = [...room.players.values()];
+  console.log('Lobby'); ok(room.players.size === 2, 'both players in same room ' + ja.code); ok(pa.team !== pb.team, 'teams auto-balanced (' + pa.team + '/' + pb.team + ')');
+  const C = await mk(); C.emit('joinRoom', { code: 'ZZZZ', name: 'X' }); ok((await once(C, 'errorMsg')).includes('not found'), 'bad code rejected'); C.close();
+  A.emit('start'); await sleep(100); ok(room.phase === 'lobby', 'host cannot start until others ready'); B.emit('ready', true); await sleep(80);
+  const gs = Promise.all([once(A, 'gameStart'), once(B, 'gameStart')]); A.emit('start'); await gs; ok(room.phase === 'playing', 'match started for both');
+  await sleep(400); ok(A.snap && B.snap, 'both receive snapshots'); const g = room.game;
+  console.log('Movement'); const x0 = pa.x; A.emit('input', { mx: 1, my: 0, ax: 1, ay: 0 }); await sleep(600); const dx = pa.x - x0;
+  ok(Math.abs(dx) > 80, 'A moved ' + dx.toFixed(0) + 'px'); const seenByB = B.snap.p.find(p => p.id === pa.id); ok(Math.abs(seenByB.x - pa.x) < 60, 'B sees A moving (x=' + seenByB.x + ')');
+  ok(B.snap.p.find(p => p.id === pa.id).vx !== 0 && B.snap.p.find(p => p.id === pa.id).f === (dx > 0 ? 1 : -1), 'facing follows movement');
+  A.emit('input', { mx: 0, my: 0, ax: 1, ay: 0 }); await sleep(100); pa.x = 1700; pa.y = 760; pa.carry = [];
+  A.emit('input', { mx: 1, my: 1, ax: 1, ay: 1 }); await sleep(100); ok(Math.abs(Math.hypot(pa.vx, pa.vy) - 230) < 8, 'diagonal speed normalised: ' + Math.hypot(pa.vx, pa.vy).toFixed(0)); A.emit('input', { mx: 0, my: 0, ax: 1, ay: 0 });
+  console.log('Collision'); pa.x = 600; pa.y = 330; A.emit('input', { mx: 0, my: -1, ax: 0, ay: -1 }); await sleep(900); ok(pa.y > 270 + 17, 'cannot walk through house (y=' + pa.y.toFixed(0) + ')'); A.emit('input', { mx: 0, my: 0, ax: 1, ay: 0 });
+  pa.x = 840; pa.y = 1300; A.emit('input', { mx: 1, my: 0, ax: 1, ay: 0 }); await sleep(500); ok(pa.x < 900 - 10 && pa.x > 700, 'cannot walk into frozen lake (x=' + pa.x.toFixed(0) + ')'); A.emit('input', { mx: 0, my: 0, ax: 1, ay: 0 });
+  console.log('Santa line-of-sight'); const s = g.santa; s.x = 500; s.y = 200; pa.x = 800; pa.y = 200;
+  ok(!_t.visibleTo(s, pa), 'house blocks Santa vision (dist 300 < radius)'); pa.x = 500; pa.y = 380; ok(_t.visibleTo(s, pa), 'clear line of sight → detected');
+  pa.x = 680; pa.y = 670; s.x = 680; s.y = 480; ok(!_t.visibleTo(s, pa), 'bush hides player from Santa'); pa.inv = 5; pa.x = 500; pa.y = 380; s.x = 500; s.y = 200; ok(!_t.visibleTo(s, pa), 'invisibility hides player'); pa.inv = 0;
+  s.state = 'patrol'; pa.x = 500; pa.y = 330; pa.carry = [{ v: 1 }]; pb.x = 2000; pb.y = 1400; await sleep(1200); ok(['detect', 'chase', 'catch'].includes(s.state), 'Santa reacts after seeing player (state=' + s.state + ')');
+  await sleep(2500); ok(pa.caught > 0 || pa.stats.caught > 0, 'Santa catches nearby player'); ok(pa.carry.length === 0, 'caught player dropped presents'); await sleep(4200); ok(pa.caught <= 0 && Math.hypot(pa.x - _t.M.bases[pa.team].x, pa.y - _t.M.bases[pa.team].y) < 260, 'player respawned at own base');
+  s.x = 1200; s.y = 300; s.state = 'patrol'; pb.x = 2000; pb.y = 1450;
+  console.log('Snowballs'); pa.x = 1500; pa.y = 700; pb.x = 1700; pb.y = 700; pb.carry = [{ v: 1 }]; s.x = 100; s.y = 100; s.state = 'idle'; s.idleT = 99; g.santa.catchCd = 99;
+  A.emit('act', { t: 'throw', ax: 1, ay: 0.05 }); await sleep(600); ok(pa.stats.hits >= 1, 'snowball aimed right hit B (server validated)'); ok(pb.carry.length === 0, 'hit made B drop a present');
+  pb.x = 1500; pb.y = 500; pa.x = 1500; pa.y = 700; pa.throwCd = 0; A.emit('act', { t: 'throw', ax: 0, ay: -1 }); await sleep(120); ok(g.balls.length === 1 && g.balls[0].vy < 0 && Math.abs(g.balls[0].vx) < 1, 'aims straight up'); await sleep(500);
+  pa.throwCd = 0; pa.x = 1500; pa.y = 900; const n0 = pa.stats.hits; A.emit('act', { t: 'throw', ax: 0, ay: -1 }); pb.x = 1500; pb.y = 800; pb.stun = 0;
+  console.log('Presents & scoring'); const base = _t.M.bases[pa.team]; const pr0 = g.presents.find(x => x.alive && x.spawn === 0); pa.x = pr0.x; pa.y = pr0.y; pa.carry = []; await sleep(200); ok(pa.carry.length >= 1, 'walking over a present collects it'); const carried = pa.carry.reduce((n, i) => n + i.v, 0);
+  pa.x = base.x; pa.y = base.y; await sleep(150); const sc = g.score[pa.team]; ok(sc >= carried && sc > 0, 'delivery scored for team (' + sc + ')'); await sleep(200); ok(g.score[pa.team] === sc, 'no duplicate scoring');
+  const eb = _t.M.bases[pb.team], st0 = g.stash[pb.team]; pa.x = eb.x; pa.y = eb.y; pa.carry = []; A.emit('act', { t: 'interact' }); await sleep(150); ok(g.stash[pb.team] === st0 - 1 && pa.carry.length === 1, 'stole a present from enemy base');
+  console.log('Reconnect'); A.close(); await sleep(150); ok(pa.dc > 0, 'disconnect flagged, slot kept'); const A2 = await mk(); A2.emit('reconnectRoom', { code: ja.code, token: pa.token }); const rj = await once(A2, 'joined'); ok(rj.id === pa.id && !pa.dc, 'reconnected to the same player');
+  console.log('Results & rematch'); g.time = .02; const res = await once(B, 'results'); ok(['red', 'green', 'draw'].includes(res.winner) && res.ranks.length === 2, 'results delivered, winner=' + res.winner);
+  const gs2 = once(B, 'gameStart'); const hostSock = pa.id === room.host ? A2 : B; hostSock.emit('rematch'); await gs2; ok(room.game && room.game.time > 100 && room.game.score.red === 0, 'rematch started with fresh state');
+  console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(2); });
