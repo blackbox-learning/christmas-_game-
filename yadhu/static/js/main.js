@@ -1,7 +1,9 @@
 import {
   initAudio,
+  playBoing,
   playBoost,
   playDash,
+  playExplosion,
   playJingleBells,
   playKrampusRoar,
   playNightEvent,
@@ -15,11 +17,14 @@ import {
 import { meshes, updatePlayers } from "./characters.js";
 import { getSavedSettings, saveQuality, saveSettings } from "./config.js";
 import {
+  beginIntroCamera,
+  endIntroCamera,
   getMoveVector,
   initInput,
   setInputSettings,
   setSettingsModalOpen,
   stepCameraInput,
+  trackSleighInIntro,
 } from "./input.js";
 import {
   connect,
@@ -54,6 +59,7 @@ import {
   getLoadedMap,
   getQuality,
   getRenderStats,
+  getSleighPosition,
   loadMapData,
   renderScene,
   renderer,
@@ -95,12 +101,13 @@ initUI({
   },
   onStart: sendStart,
   onLeave: leaveRoom,
-  onEnter: ({ name, create, roomCode }) => {
+  onEnter: ({ name, create, roomCode, mode }) => {
     initAudio();
     connect({
       name,
       create,
       roomCode,
+      mode,
       onInit: (m) => {
         showRoom(m.room);
         buildWorld();
@@ -160,19 +167,23 @@ function frame(now) {
     smoothFps = smoothFps * 0.9 + (1 / rawDt) * 0.1;
   }
 
+  const gs = latestSnapshot();
+  const session = getSessionState();
+  const { me } = session;
+  const holderId = gs ? gs.g[2] : 0;
+
+  let camTarget = meshes.get(me);
+  if (phase === "intro" && camTarget) {
+    trackSleighInIntro(camTarget.group.position, getSleighPosition(), dt);
+  }
+
   const { yaw, pitch } = stepCameraInput(dt);
   const { dx, dz, sprint } = getMoveVector();
   stepLocalPrediction(dx, dz, sprint, dt);
 
-  const gs = latestSnapshot();
-  const holderId = gs ? gs.g[2] : 0;
-
   updatePlayers(samplePlayers(dt), scene, dt, camera.position, holderId);
 
-  const session = getSessionState();
-  const { me } = session;
-
-  let camTarget = meshes.get(me);
+  camTarget = meshes.get(me);
   const isSpec = gs && gs.me ? Boolean(gs.me[2]) : false;
   if (isSpec && gs && gs.p.length) {
     const activeIds = gs.p.map((r) => r[0]);
@@ -186,9 +197,17 @@ function frame(now) {
     updateGift(gs, meshes, performance.now() / 1000, dt);
   }
 
-  const krampusDist = getKrampusDistance(camTarget);
+  const isKrampusMode = !gs || gs.m === "krampus";
+  const krampusDist = isKrampusMode ? getKrampusDistance(camTarget) : 999;
+
   phase = updateHUD(gs, session, krampusDist, {
-    onIntroStart: playJingleBells,
+    onIntroStart: () => {
+      beginIntroCamera();
+      playJingleBells();
+    },
+    onIntroEnd: () => {
+      endIntroCamera();
+    },
     onGameEvent: (kind, ex, ey) => {
       if (kind === "pickup") {
         playPickup();
@@ -210,6 +229,16 @@ function frame(now) {
       } else if (kind === "snowball") {
         playSnowballHit();
         triggerSnowPuff(ex, ey, 0xe8f6ff);
+      } else if (kind === "frosty_boing") {
+        playBoing();
+        triggerSnowPuff(ex, ey, 0x52d8ff);
+        triggerScreenShake(0.75, 0.35);
+        triggerFlash("#52d8ff", 0.28);
+      } else if (kind === "bomb_boom") {
+        playExplosion();
+        triggerSnowPuff(ex, ey, 0xff9436);
+        triggerScreenShake(1.25, 0.55);
+        triggerFlash("#ff8c2b", 0.55);
       } else if (kind === "extract" || kind === "shrine_open") {
         playPickup();
         triggerSnowPuff(ex, ey, 0x45f5b8);

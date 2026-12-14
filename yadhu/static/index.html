@@ -8,8 +8,10 @@
   body { margin: 0; overflow: hidden; background: #070d16; font-family: system-ui, -apple-system, sans-serif; color: #eef5fc; }
   button { font-family: inherit; }
 
-  #hint { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
-          color: #fff; font-size: 22px; background: rgba(6,12,22,.52); cursor: pointer; text-align: center; z-index: 4; }
+  #hint { position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%); display: none;
+          align-items: center; justify-content: center; color: #fff; font-size: 16px;
+          background: rgba(6,12,22,.74); border: 1px solid rgba(190,225,255,.32);
+          padding: 9px 20px; border-radius: 999px; cursor: pointer; text-align: center; z-index: 4; }
   #hud { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); color: #fff;
          font-size: 19px; font-weight: 600; text-shadow: 0 2px 6px #000; pointer-events: none;
          white-space: pre-line; text-align: center; z-index: 3; }
@@ -74,6 +76,11 @@
   #home .row { display: flex; gap: 10px; align-items: center; }
   #homeMsg { color: #ffd166; min-height: 22px; font-size: 16px; }
 
+  .modeRow { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 540px; }
+  button.modeBtn { padding: 8px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18);
+                   background: rgba(14,24,38,.78); color: #dce8f5; font-size: 14px; cursor: pointer; text-align: center; }
+  button.modeBtn small { display: block; font-size: 11px; color: #9db7d2; margin-top: 2px; }
+  button.modeBtn.active { border-color: #ffd166; background: rgba(214,40,57,.28); color: #fff; }
   .qualityRow { display: flex; gap: 8px; align-items: center; font-size: 14px; background: rgba(0,0,0,.32);
                 padding: 6px 12px; border-radius: 10px; }
   button.qopt { font-size: 13px; padding: 6px 12px; border-radius: 6px; border: 0;
@@ -113,8 +120,13 @@
 <body>
   <div id="home">
     <h1>🎁 GIFT CHASE</h1>
-    <div class="subtitle">KRAMPUS NIGHT EDITION</div>
+    <div class="subtitle">SANTA'S MIDNIGHT VILLAGE</div>
     <input id="nameInput" maxlength="12" placeholder="Your name" autocomplete="off">
+    <div class="modeRow">
+      <button type="button" class="modeBtn active" data-mode="krampus">👹 Krampus Night<small>Solo Horror + Extraction</small></button>
+      <button type="button" class="modeBtn" data-mode="team">🎄 Elves vs Grinch<small>2 Teams + Frosty Bouncer</small></button>
+      <button type="button" class="modeBtn" data-mode="chaos">💣 Fruitcake Chaos<small>Hot-Potato Bomb + Slips</small></button>
+    </div>
     <button class="primary" id="createBtn">Create room</button>
     <div class="row">
       <input id="codeInput" maxlength="4" placeholder="CODE" style="width:110px;text-transform:uppercase">
@@ -229,6 +241,6 @@
 
   <canvas id="minimap" width="210" height="140"></canvas>
   <div id="perfStats"></div>
-  <script type="module" src="/static/js/main.js?v=7"></script>
+  <script type="module" src="/static/js/main.js?v=8"></script>
 </body>
 </html>

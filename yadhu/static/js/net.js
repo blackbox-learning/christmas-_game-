@@ -8,6 +8,7 @@ sessionStorage.setItem("token", token);
 let currentName = "Player";
 let room = sessionStorage.getItem("room") || "";
 let wantCreate = false;
+let selectedMode = "krampus";
 let ws = { readyState: 0 };
 let offline = true;
 let playing = false;
@@ -170,7 +171,7 @@ function reconcile(snap) {
     return;
   }
 
-  const [ackSeq, stamina, isSpec, , boosted, stunned, , , chilled, dashing] = meMeta;
+  const [ackSeq, stamina, isSpec, , boosted, stunned, , , chilled, dashing, , slipping] = meMeta;
   lastAckSeq = ackSeq;
 
   // Drop inputs already processed by server
@@ -186,7 +187,8 @@ function reconcile(snap) {
     ph === "round_end" ||
     isSpec ||
     stunned ||
-    dashing
+    dashing ||
+    slipping
   ) {
     pred.x = self[1];
     pred.y = self[2];
@@ -231,7 +233,9 @@ let pingTimer = null;
 
 function openSocket() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  const q = wantCreate ? "&create=1" : "&room=" + encodeURIComponent(room);
+  const q = wantCreate
+    ? `&create=1&mode=${encodeURIComponent(selectedMode)}`
+    : "&room=" + encodeURIComponent(room);
   ws = new WebSocket(
     `${proto}://${location.host}/ws?name=${encodeURIComponent(currentName)}&token=${token}${q}`
   );
@@ -284,10 +288,13 @@ function openSocket() {
     prevSnapAt = recvAt;
     const snap = {
       t: recvAt,
+      m: m.m || "krampus",
       p: m.p,
       g: m.g,
       s: m.s,
       h: m.h,
+      ts: m.ts || null,
+      fb: m.fb !== undefined ? m.fb : null,
       b: m.b || null,
       k: m.k || null,
       sh: m.sh || null,
@@ -314,9 +321,10 @@ function openSocket() {
   };
 }
 
-export function connect({ name, create, roomCode, onInit, onError, onLeave }) {
+export function connect({ name, create, roomCode, mode, onInit, onError, onLeave }) {
   currentName = name;
   wantCreate = create;
+  if (mode) selectedMode = mode;
   if (!create) room = roomCode;
   if (onInit) handlers.onInit = onInit;
   if (onError) handlers.onError = onError;
@@ -386,8 +394,8 @@ export function stepLocalPrediction(dx, dz, sprint, dt) {
   const gs = latestSnapshot();
   if (!gs || !pred.ready || !gs.me) return;
   const ph = gs.s[0];
-  const [, stamina, isSpec, , boosted, stunned, , , chilled, dashing] = gs.me;
-  if (ph === "intro" || ph === "countdown" || ph === "round_end" || isSpec || stunned || dashing) {
+  const [, stamina, isSpec, , boosted, stunned, , , chilled, dashing, , slipping] = gs.me;
+  if (ph === "intro" || ph === "countdown" || ph === "round_end" || isSpec || stunned || dashing || slipping) {
     return;
   }
   const isHolder = gs.g[2] === me;
@@ -431,13 +439,14 @@ export function samplePlayers(dt = 0.016) {
 
   const prev = new Map(a.p.map((r) => [r[0], r]));
   const seenRemote = new Set();
-  const res = b.p.map(([id, x, y, n, c, flags]) => {
+  const res = b.p.map(([id, x, y, n, c, flags, team]) => {
     if (id === me && pred.ready) {
       return {
         id,
         name: n,
         color: c,
         flags: flags || 0,
+        team: team || 0,
         x: pred.x + pred.errX,
         z: pred.y + pred.errY,
       };
@@ -465,6 +474,7 @@ export function samplePlayers(dt = 0.016) {
       name: n,
       color: c,
       flags: flags || 0,
+      team: team || 0,
       x: sm.x,
       z: sm.z,
     };

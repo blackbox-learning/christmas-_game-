@@ -152,7 +152,23 @@ export function createSantaSleigh(scene, snowTexture, onDropCallback) {
   sleighHalo.scale.set(16, 10, 1);
   root.add(sleighHalo);
 
-  root.scale.setScalar(1.95);
+  // Downward golden spotlight beam from Santa's sleigh so you always spot it passing overhead
+  const sleighBeam = new THREE.Mesh(
+    new THREE.ConeGeometry(7.5, 22, 14, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0xffe47a,
+      transparent: true,
+      opacity: 0.18,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    })
+  );
+  sleighBeam.position.set(0, -10.5, 2.0);
+  root.add(sleighBeam);
+
+  root.scale.setScalar(2.45);
   scene.add(root);
 
   // Dramatic falling gift box + glowing comet flare when dropped
@@ -259,6 +275,9 @@ export function createSantaSleigh(scene, snowTexture, onDropCallback) {
   }
 
   return {
+    getPosition() {
+      return root.visible ? root.position : null;
+    },
     update(phase, round, sl, dt) {
       if (phase !== "intro" || !sl) {
         root.visible = false;

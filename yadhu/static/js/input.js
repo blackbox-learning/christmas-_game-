@@ -1,10 +1,11 @@
 import { INPUT_INTERVAL_MS } from "./config.js";
 
-let yaw = 0;
+let yaw = -Math.PI / 2; // Face East down the village road from West Gate
 let pitch = 0.44;
 let sensitivity = 1.0;
 let invertY = false;
 let settingsOpen = false;
+let introAutoLook = false;
 const keys = new Set();
 
 export function setInputSettings(opts) {
@@ -15,6 +16,35 @@ export function setInputSettings(opts) {
 export function setSettingsModalOpen(open) {
   settingsOpen = Boolean(open);
   if (settingsOpen) keys.clear();
+}
+
+export function beginIntroCamera() {
+  yaw = -Math.PI / 2;
+  pitch = -0.26;
+  introAutoLook = true;
+}
+
+export function endIntroCamera() {
+  introAutoLook = false;
+  if (pitch < 0.05) pitch = 0.36;
+}
+
+export function trackSleighInIntro(minePos, sleighPos, dt) {
+  if (!introAutoLook || !minePos || !sleighPos) return;
+  const dx = sleighPos.x - minePos.x;
+  const dy = sleighPos.y - 2.2;
+  const dz = sleighPos.z - minePos.z;
+  const horiz = Math.hypot(dx, dz);
+  if (horiz < 1) return;
+  // Camera sits behind player at (+sin(yaw), +cos(yaw)), looking at (-sin(yaw), -cos(yaw))
+  const targetYaw = Math.atan2(-dx, -dz);
+  let dyaw = targetYaw - yaw;
+  dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+  yaw += dyaw * Math.min(1, dt * 4.5);
+
+  const elev = Math.atan2(dy, horiz);
+  const targetPitch = Math.max(-0.80, Math.min(0.25, -elev * 0.95));
+  pitch += (targetPitch - pitch) * Math.min(1, dt * 4.5);
 }
 
 export function getAimDirection() {
@@ -92,6 +122,9 @@ export function initInput({
 
   addEventListener("mousemove", (e) => {
     if (document.pointerLockElement !== domElement || settingsOpen) return;
+    if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) {
+      introAutoLook = false;
+    }
     const mult = 0.0025 * sensitivity;
     const ySign = invertY ? -1 : 1;
     yaw -= e.movementX * mult;
@@ -107,7 +140,9 @@ export function initInput({
 
 export function stepCameraInput(dt) {
   if (!settingsOpen) {
-    yaw += ((keys.has("KeyQ") ? 1 : 0) - (keys.has("KeyE") ? 1 : 0)) * dt * 2;
+    const q = (keys.has("KeyQ") ? 1 : 0) - (keys.has("KeyE") ? 1 : 0);
+    if (q !== 0) introAutoLook = false;
+    yaw += q * dt * 2;
   }
   return { yaw, pitch };
 }

@@ -1,6 +1,68 @@
 import * as THREE from "three";
 import { SCALE } from "./config.js";
 
+function buildFrostyRig() {
+  const rig = new THREE.Group();
+  const snowMat = new THREE.MeshLambertMaterial({ color: 0xeef6ff });
+  const coalMat = new THREE.MeshBasicMaterial({ color: 0x181c22 });
+  const carrotMat = new THREE.MeshBasicMaterial({ color: 0xff7722, fog: false });
+  const scarfMat = new THREE.MeshLambertMaterial({ color: 0xd92638 });
+  const hatMat = new THREE.MeshLambertMaterial({ color: 0x20232b });
+  const twigMat = new THREE.MeshLambertMaterial({ color: 0x5c3c24 });
+
+  const bot = new THREE.Mesh(new THREE.SphereGeometry(1.15, 10, 8), snowMat);
+  bot.position.y = 1.05;
+  bot.castShadow = true;
+
+  const mid = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), snowMat);
+  mid.position.y = 2.45;
+  mid.castShadow = true;
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.60, 10, 8), snowMat);
+  head.position.y = 3.55;
+  head.castShadow = true;
+
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.60, 0.14, 6, 12), scarfMat);
+  scarf.rotation.x = Math.PI / 2;
+  scarf.position.y = 3.05;
+
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.65, 6), carrotMat);
+  nose.rotation.x = Math.PI / 2;
+  nose.position.set(0, 3.55, 0.72);
+
+  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), coalMat);
+  eyeL.position.set(-0.20, 3.68, 0.52);
+  const eyeR = eyeL.clone();
+  eyeR.position.x = 0.20;
+
+  // Angry/goofy eyebrows
+  const browGeo = new THREE.BoxGeometry(0.24, 0.06, 0.06);
+  const browL = new THREE.Mesh(browGeo, coalMat);
+  browL.position.set(-0.20, 3.80, 0.54);
+  browL.rotation.z = -0.35;
+  const browR = new THREE.Mesh(browGeo, coalMat);
+  browR.position.set(0.20, 3.80, 0.54);
+  browR.rotation.z = 0.35;
+
+  // Crooked top hat
+  const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.10, 10), hatMat);
+  hatBrim.position.set(0.05, 4.08, 0);
+  hatBrim.rotation.z = -0.14;
+  const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.50, 0.85, 10), hatMat);
+  hatTop.position.set(0.11, 4.50, 0);
+  hatTop.rotation.z = -0.14;
+
+  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.5, 5), twigMat);
+  armL.position.set(-1.15, 2.75, 0.2);
+  armL.rotation.z = 0.85;
+  const armR = armL.clone();
+  armR.position.x = 1.15;
+  armR.rotation.z = -0.85;
+
+  rig.add(bot, mid, head, scarf, nose, eyeL, eyeR, browL, browR, hatBrim, hatTop, armL, armR);
+  return { rig, armL, armR };
+}
+
 export function createKrampus(scene) {
   const group = new THREE.Group();
   group.visible = false;
@@ -15,7 +77,6 @@ export function createKrampus(scene) {
   const rig = new THREE.Group();
   group.add(rig);
 
-  // Hunched towering torso
   const torso = new THREE.Group();
   torso.position.y = 1.65;
   torso.rotation.x = 0.22;
@@ -29,12 +90,10 @@ export function createKrampus(scene) {
   cloak.position.y = 0.45;
   cloak.castShadow = true;
 
-  // Spiky basket on back
   const sack = new THREE.Mesh(new THREE.DodecahedronGeometry(0.68, 0), new THREE.MeshLambertMaterial({ color: 0x2b1b12 }));
   sack.position.set(0, 1.15, -0.78);
   torso.add(body, cloak, sack);
 
-  // Head + curved horns + glowing red eyes
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 2.05, 0.28);
   const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.52, 1), furMat);
@@ -53,7 +112,6 @@ export function createKrampus(scene) {
   const eyeR = eyeL.clone();
   eyeR.position.x = 0.18;
 
-  // Curved multi-segment horns
   for (const side of [-1, 1]) {
     const hornBase = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.9, 6), hornMat);
     hornBase.position.set(side * 0.30, 0.55, -0.05);
@@ -66,7 +124,6 @@ export function createKrampus(scene) {
   headGroup.add(head, snout, fangL, fangR, eyeL, eyeR);
   torso.add(headGroup);
 
-  // Clawed arms & chains
   const makeArm = (side) => {
     const piv = new THREE.Group();
     piv.position.set(side * 0.85, 1.55, 0.1);
@@ -85,7 +142,6 @@ export function createKrampus(scene) {
   const armR = makeArm(1);
   torso.add(armL, armR);
 
-  // Hoof legs
   const makeLeg = (side) => {
     const piv = new THREE.Group();
     piv.position.set(side * 0.36, 1.65, 0);
@@ -101,18 +157,19 @@ export function createKrampus(scene) {
   const legR = makeLeg(1);
   rig.add(legL, legR);
 
-  // Menacing crimson ground ring & light
-  const auraRing = new THREE.Mesh(
-    new THREE.RingGeometry(1.5, 2.1, 24),
-    new THREE.MeshBasicMaterial({
-      color: 0xff2222,
-      transparent: true,
-      opacity: 0.45,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      fog: false,
-    })
-  );
+  const frosty = buildFrostyRig();
+  frosty.rig.visible = false;
+  group.add(frosty.rig);
+
+  const auraMat = new THREE.MeshBasicMaterial({
+    color: 0xff2222,
+    transparent: true,
+    opacity: 0.45,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    fog: false,
+  });
+  const auraRing = new THREE.Mesh(new THREE.RingGeometry(1.5, 2.1, 24), auraMat);
   auraRing.rotation.x = -Math.PI / 2;
   auraRing.position.y = 0.08;
   group.add(auraRing);
@@ -138,7 +195,11 @@ export function createKrampus(scene) {
         initialized = false;
         return;
       }
-      const [kx, ky, enraged, paused] = kState;
+      const [kx, ky, enraged, paused, npcKind = 1] = kState;
+      const isFrosty = npcKind === 2;
+      rig.visible = !isFrosty;
+      frosty.rig.visible = isFrosty;
+
       const tx = kx * SCALE;
       const tz = ky * SCALE;
       if (!initialized) {
@@ -161,10 +222,18 @@ export function createKrampus(scene) {
       group.visible = true;
       group.position.set(curX, 0, curZ);
       glowLight.visible = Boolean(allowLight);
-      glowLight.intensity = enraged ? 28 : 14;
+      glowLight.color.setHex(isFrosty ? 0x52d8ff : 0xff2a1a);
+      glowLight.intensity = enraged ? 26 : 14;
+      auraMat.color.setHex(isFrosty ? 0x52d8ff : 0xff2222);
       auraRing.scale.setScalar(enraged ? 1.25 + Math.sin(performance.now() * 0.01) * 0.15 : 1.0);
 
-      if (paused) {
+      if (isFrosty) {
+        stride += dt * (enraged ? 11 : 7.5);
+        frosty.rig.position.y = Math.abs(Math.sin(stride)) * 0.85;
+        frosty.rig.rotation.z = Math.cos(stride) * 0.12;
+        frosty.armL.rotation.x = Math.sin(stride) * 0.6;
+        frosty.armR.rotation.x = -Math.sin(stride) * 0.6;
+      } else if (paused) {
         const roar = Math.sin(performance.now() * 0.02);
         rig.position.y = Math.abs(roar) * 0.2;
         torso.rotation.x = -0.15;
