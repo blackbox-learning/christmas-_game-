@@ -27,10 +27,10 @@ async def game_loop() -> None:
             if not room.players:
                 rooms.pop(code, None)
                 continue
-            state = room.state(now)
-            for ws in list(room.sockets.values()):
+            base_state = room.build_base_state(now)
+            for pid, ws in list(room.sockets.items()):
                 try:
-                    await ws.send_text(state)
+                    await ws.send_text(room.state_for_player(now, pid, base_state))
                 except Exception:
                     pass
         await asyncio.sleep(max(0.0, CONFIG.tick - (time.perf_counter() - now)))
@@ -50,6 +50,11 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 @app.get("/")
 async def index():
     return FileResponse(str(STATIC_DIR / "index.html"))
+
+
+@app.get("/healthz")
+async def healthz():
+    return {"ok": True}
 
 
 async def refuse(ws: WebSocket, text: str) -> None:

@@ -1,4 +1,4 @@
-import { initAudio } from "./audio.js";
+import { initAudio, playJingleBells } from "./audio.js";
 import { meshes, updatePlayers } from "./characters.js";
 import { saveQuality } from "./config.js";
 import { initInput, stepCameraInput } from "./input.js";
@@ -10,11 +10,21 @@ import {
   sendMove,
   sendStart,
 } from "./net.js";
-import { hintEl, initUI, showError, showRoom, updateHUD, updatePerfStats } from "./ui.js";
+import {
+  hintEl,
+  initUI,
+  showError,
+  showRoom,
+  updateHUD,
+  updateMinimap,
+  updatePerfStats,
+} from "./ui.js";
 import {
   applyQuality,
   buildWorld,
   camera,
+  getLastPulseTimeMs,
+  getLoadedMap,
   getQuality,
   getRenderStats,
   loadMapData,
@@ -87,7 +97,8 @@ function frame(now) {
   if (gs) {
     updateGift(gs, meshes, performance.now() / 1000, dt);
   }
-  phase = updateHUD(gs, me, room, playing, offline);
+  phase = updateHUD(gs, me, room, playing, offline, playJingleBells);
+  updateMinimap(getLoadedMap(), gs, me, yaw, getLastPulseTimeMs());
 
   updateEnvironment(dt, mine);
   updateCamera(mine, yaw, pitch, dt);

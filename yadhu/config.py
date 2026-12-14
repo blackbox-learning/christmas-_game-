@@ -25,10 +25,18 @@ class GameConfig:
     protect_s: float = 2.0        # seconds after grab before steal is allowed
     holder_slow: float = 0.9      # holder speed multiplier (10% slower)
 
+    # Search zone, sleigh intro & holder pulse
+    intro_s: float = 9.0          # Santa sleigh flyover duration before countdown
+    sleigh_drop_t: float = 5.6    # seconds into intro when Santa drops the gift light
+    zone_radii: tuple[int, ...] = (620, 420, 260, 140, 0)
+    zone_step_s: float = 20.0     # seconds per search-zone shrink step
+    gift_reveal_dist: float = 550.0  # distance at which unheld gift is revealed to player
+    holder_pulse_s: float = 12.0  # seconds between periodic holder pulse pings
+
     # Rounds, scoring & lifecycle
     rounds: int = 5
     round_s: int = 180            # 3 minutes per round on the bigger map
-    countdown_s: int = 5
+    countdown_s: int = 3
     result_s: int = 7
     win_points: int = 10
     hold_bonus_s: float = 10.0    # +1 point each multiple of this held

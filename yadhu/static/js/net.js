@@ -21,9 +21,10 @@ let handlers = {
 };
 
 function openSocket() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
   const q = wantCreate ? "&create=1" : "&room=" + encodeURIComponent(room);
   ws = new WebSocket(
-    `ws://${location.host}/ws?name=${encodeURIComponent(currentName)}&token=${token}${q}`
+    `${proto}://${location.host}/ws?name=${encodeURIComponent(currentName)}&token=${token}${q}`
   );
   ws.onopen = () => {
     offline = false;
@@ -46,7 +47,16 @@ function openSocket() {
       handlers.onInit(m);
       return;
     }
-    snaps.push({ t: performance.now(), p: m.p, g: m.g, s: m.s, h: m.h });
+    snaps.push({
+      t: performance.now(),
+      p: m.p,
+      g: m.g,
+      s: m.s,
+      h: m.h,
+      sl: m.sl || null,
+      z: m.z || null,
+      pu: m.pu || null,
+    });
     if (snaps.length > 30) snaps.shift();
   };
   ws.onclose = () => {
