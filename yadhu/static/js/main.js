@@ -87,6 +87,7 @@ loadMapData()
 
 initUI({
   initialRoom: getSessionState().room,
+  inviteRoom: getSessionState().inviteRoom,
   initialQuality: getQuality(),
   initialSettings,
   onQualityChange: (q) => {

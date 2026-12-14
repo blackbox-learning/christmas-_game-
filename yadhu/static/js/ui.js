@@ -1,4 +1,5 @@
 import { QUALITY_PRESETS } from "./config.js";
+import { renderQRToCanvas } from "../vendor/qrcode.js";
 
 const home = document.getElementById("home");
 const nameInput = document.getElementById("nameInput");
@@ -40,7 +41,19 @@ const modeBtns = Array.from(document.querySelectorAll(".modeBtn"));
 const perfStatsEl = document.getElementById("perfStats");
 const minimap = document.getElementById("minimap");
 const mmCtx = minimap.getContext("2d");
+const lanBox = document.getElementById("lanBox");
+const lanTitle = document.getElementById("lanTitle");
+const lanUrlEl = document.getElementById("lanUrl");
+const homeQr = document.getElementById("homeQr");
+const copyLanBtn = document.getElementById("copyLanBtn");
+const lobbyQr = document.getElementById("lobbyQr");
+const lobbyInviteUrlEl = document.getElementById("lobbyInviteUrl");
+const copyInviteBtn = document.getElementById("copyInviteBtn");
 export const hintEl = document.getElementById("hint");
+
+let activeRoomCode = "";
+let shareBaseUrl = location.origin;
+let homeShareUrl = location.origin;
 
 const mmss = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 let showPerf = false;
@@ -285,8 +298,51 @@ export function syncQualityUI(q) {
   }
 }
 
+function copyTextWithFeedback(text, btn, origLabel) {
+  const done = () => {
+    btn.textContent = "Copied!";
+    setTimeout(() => (btn.textContent = origLabel), 1500);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+  } else {
+    fallbackCopy(text, done);
+  }
+}
+
+function fallbackCopy(text, onDone) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    document.execCommand("copy");
+    onDone();
+  } catch {}
+  document.body.removeChild(ta);
+}
+
+function refreshInviteDisplays() {
+  if (homeShareUrl) {
+    lanUrlEl.textContent = homeShareUrl;
+    try {
+      renderQRToCanvas(homeQr, homeShareUrl);
+    } catch {}
+  }
+  if (activeRoomCode) {
+    const invite = `${shareBaseUrl}/?room=${activeRoomCode}`;
+    lobbyInviteUrlEl.textContent = invite;
+    try {
+      renderQRToCanvas(lobbyQr, invite);
+    } catch {}
+  }
+}
+
 export function initUI({
   initialRoom,
+  inviteRoom,
   initialQuality,
   initialSettings,
   onQualityChange,
@@ -297,8 +353,31 @@ export function initUI({
   onSettingsToggle,
 }) {
   nameInput.value = localStorage.getItem("name") || "";
-  codeInput.value = initialRoom || "";
+  codeInput.value = inviteRoom || initialRoom || "";
+  if (inviteRoom) {
+    homeMsg.textContent = `Invite link ready for room ${inviteRoom} — enter your name & click Join!`;
+  }
   syncQualityUI(initialQuality);
+
+  fetch("/api/info")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((info) => {
+      if (!info) return;
+      shareBaseUrl = info.is_local ? info.lan_url : location.origin;
+      homeShareUrl = inviteRoom ? `${shareBaseUrl}/?room=${inviteRoom}` : shareBaseUrl;
+      lanTitle.textContent = info.is_local
+        ? "📡 Play on Same Wi-Fi (No Internet)"
+        : "🌐 Share Game Link / QR";
+      lanBox.style.display = "flex";
+      refreshInviteDisplays();
+    })
+    .catch(() => {});
+
+  copyLanBtn.onclick = () => copyTextWithFeedback(homeShareUrl, copyLanBtn, "Copy Join Link");
+  copyInviteBtn.onclick = () => {
+    const invite = activeRoomCode ? `${shareBaseUrl}/?room=${activeRoomCode}` : shareBaseUrl;
+    copyTextWithFeedback(invite, copyInviteBtn, "Copy Invite Link");
+  };
 
   let settings = { ...initialSettings };
   let selectedMode = localStorage.getItem("giftchase_mode") || "krampus";
@@ -373,13 +452,9 @@ export function initUI({
   lobbyStartBtn.onclick = () => onStart();
   roundAgainBtn.onclick = () => onStart();
 
-  document.getElementById("copyCodeBtn").onclick = async () => {
-    const code = lobbyCode.textContent.trim();
-    try {
-      await navigator.clipboard.writeText(code);
-      document.getElementById("copyCodeBtn").textContent = "Copied!";
-      setTimeout(() => (document.getElementById("copyCodeBtn").textContent = "Copy code"), 1500);
-    } catch {}
+  document.getElementById("copyCodeBtn").onclick = () => {
+    const code = activeRoomCode || lobbyCode.textContent.trim().slice(0, 4);
+    copyTextWithFeedback(code, document.getElementById("copyCodeBtn"), "Copy code");
   };
 
   addEventListener("keydown", (e) => {
@@ -436,9 +511,11 @@ export function showError(msg) {
 }
 
 export function showRoom(room) {
+  activeRoomCode = room;
   roomTag.textContent = "Room: " + room;
   lobbyCode.textContent = room;
   topLeft.style.display = "flex";
+  refreshInviteDisplays();
 }
 
 function renderFeed() {

@@ -5,8 +5,12 @@ const token =
   (Math.random().toString(36).slice(2) + Date.now().toString(36));
 sessionStorage.setItem("token", token);
 
+const urlParams = new URLSearchParams(location.search);
+const rawInvite = (urlParams.get("room") || "").trim().toUpperCase().slice(0, 4);
+const inviteRoom = /^[A-Z2-9]{4}$/.test(rawInvite) ? rawInvite : "";
+
 let currentName = "Player";
-let room = sessionStorage.getItem("room") || "";
+let room = inviteRoom || sessionStorage.getItem("room") || "";
 let wantCreate = false;
 let selectedMode = "krampus";
 let ws = { readyState: 0 };
@@ -507,6 +511,7 @@ export function getSessionState() {
   return {
     me,
     room,
+    inviteRoom,
     playing,
     offline,
     pingMs,
