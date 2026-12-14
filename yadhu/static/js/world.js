@@ -210,7 +210,7 @@ function buildGroundAndMountains(map) {
   const bMaxZ = (map.bounds ? map.bounds.maxY : map.height - 160) * SCALE;
 
   // Subdivided ground with flat playable interior and rolling snowy foothills outside bounds
-  const gGeo = new THREE.PlaneGeometry(W + 900, H + 900, 140, 100);
+  const gGeo = new THREE.PlaneGeometry(W + 1000, H + 1000, 160, 110);
   gGeo.rotateX(-Math.PI / 2);
   gGeo.translate(W / 2, 0, H / 2);
 
@@ -224,8 +224,8 @@ function buildGroundAndMountains(map) {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
-    const ox = Math.max(0, bMinX - 8 - x, x - (bMaxX + 8));
-    const oz = Math.max(0, bMinZ - 8 - z, z - (bMaxZ + 8));
+    const ox = Math.max(0, bMinX - 1 - x, x - (bMaxX + 1));
+    const oz = Math.max(0, bMinZ - 1 - z, z - (bMaxZ + 1));
     const out = Math.hypot(ox, oz);
 
     if (out > 0) {
@@ -305,7 +305,7 @@ function buildGroundAndMountains(map) {
     scene.add(rim, lake);
   }
 
-  // Merged two-tier snow-capped mountain ring forming the valley border right at bounds
+  // Merged two-tier snow-capped mountain ring strictly outside playable bounds on all edges & corners
   const mtnGeos = [];
   const cRock = new THREE.Color(0x273547);
   const cSnow = new THREE.Color(0xb6cbe0);
@@ -314,8 +314,8 @@ function buildGroundAndMountains(map) {
   const centerX = (bMinX + bMaxX) / 2;
   const centerZ = (bMinZ + bMaxZ) / 2;
   const rings = [
-    { count: 72, extraPad: -2, minH: 56, varH: 36, minRad: 34, varRad: 14 },
-    { count: 44, extraPad: 58, minH: 110, varH: 58, minRad: 76, varRad: 28 },
+    { count: 96, extraPad: 2.0, minH: 58, varH: 36, minRad: 36, varRad: 14 },
+    { count: 54, extraPad: 62, minH: 115, varH: 60, minRad: 80, varRad: 28 },
   ];
   for (const ring of rings) {
     for (let i = 0; i < ring.count; i++) {
@@ -326,8 +326,19 @@ function buildGroundAndMountains(map) {
       const dirZ = Math.sin(t);
       const rectDist = 1 / Math.max(Math.abs(dirX) / halfW, Math.abs(dirZ) / halfH);
       const pad = mr + ring.extraPad + (ring.minH > 80 ? (i % 3) * 14 : (i % 2) * 3);
-      const px = centerX + dirX * (rectDist + pad);
-      const pz = centerZ + dirZ * (rectDist + pad);
+      let px = centerX + dirX * (rectDist + pad);
+      let pz = centerZ + dirZ * (rectDist + pad);
+      // Guarantee perpendicular clearance >= mr + extraPad on slanted sides & corners
+      const minClear = mr + ring.extraPad;
+      const dxWall = Math.abs(px - centerX) - halfW;
+      const dzWall = Math.abs(pz - centerZ) - halfH;
+      if (dxWall < minClear && dzWall < minClear) {
+        if (dxWall >= dzWall) {
+          px = centerX + Math.sign(dirX || 1) * (halfW + minClear);
+        } else {
+          pz = centerZ + Math.sign(dirZ || 1) * (halfH + minClear);
+        }
+      }
       const cone = new THREE.ConeGeometry(mr, mh, 6).toNonIndexed();
       cone.rotateY(i * 0.75);
       cone.translate(px, mh / 2 - 4, pz);
@@ -650,14 +661,14 @@ function buildInstancedProps(map) {
     scene.add(rockInst);
   }
 
-  // Lamp posts along roads and central square
+  // Lamp posts along roads, central square, church, mill, and east hamlet (8000x5400)
   lampPositions.length = 0;
   const lampCoords = [
-    [680, 1890], [680, 2110], [1150, 1890], [1750, 2110], [2300, 1890],
-    [2620, 1820], [2980, 1820], [2620, 2180], [2980, 2180],
-    [2700, 1300], [2900, 2650], [3350, 1890], [3950, 2110], [4540, 1890],
-    [5050, 2110], [1060, 1060], [1900, 1140], [3920, 1220], [4380, 1220],
-    [1600, 2900], [3850, 2820], [4540, 2500],
+    [900, 2580], [900, 2820], [1600, 2580], [2350, 2820], [3100, 2580],
+    [3560, 2460], [4040, 2460], [3560, 2940], [4040, 2940],
+    [3690, 1780], [3910, 3550], [4550, 2580], [5350, 2820], [6150, 2580],
+    [6850, 2820], [1360, 1360], [2500, 1460], [5260, 1400], [5880, 1400],
+    [2050, 4000], [5350, 3850], [6150, 3380], [2500, 2700], [6150, 1960],
   ];
   for (const [lx, ly] of lampCoords) {
     const v = new THREE.Vector3(lx * SCALE + 0.65, 3.8, ly * SCALE);

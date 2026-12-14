@@ -12,8 +12,8 @@ MAP_DATA_PATH = STATIC_DIR / "map.json"
 class GameConfig:
     """Tunable gameplay, hazard, Krampus AI, event, and server parameters."""
 
-    # Movement & simulation (tuned for 6000x4000 map: ~31-38s crossing)
-    speed: float = 190.0            # base map units per second
+    # Movement & simulation (tuned for 8000x5400 map: ~35s crossing)
+    speed: float = 215.0            # base map units per second
     tick_hz: int = 20               # server updates per second
     player_radius: float = 10.0     # player collision radius
     spatial_cell_size: int = 200    # uniform spatial grid cell size
@@ -66,9 +66,9 @@ class GameConfig:
     holder_slow: float = 0.9        # holder speed multiplier (10% slower)
 
     # Krampus stalker AI
-    krampus_base_speed: float = 148.0
-    krampus_max_speed: float = 188.0
-    krampus_surge_speed: float = 218.0
+    krampus_base_speed: float = 165.0
+    krampus_max_speed: float = 208.0
+    krampus_surge_speed: float = 240.0
     krampus_surge_interval_s: float = 18.0
     krampus_surge_dur_s: float = 3.5
     krampus_catch_r: float = 34.0
@@ -81,9 +81,9 @@ class GameConfig:
     # Search zone, sleigh intro & holder pulse
     intro_s: float = 9.0
     sleigh_drop_t: float = 5.6
-    zone_radii: tuple[int, ...] = (620, 420, 260, 140, 0)
+    zone_radii: tuple[int, ...] = (720, 480, 300, 160, 0)
     zone_step_s: float = 20.0
-    gift_reveal_dist: float = 550.0
+    gift_reveal_dist: float = 620.0
     holder_pulse_s: float = 12.0
 
     # Rounds, scoring & lifecycle
