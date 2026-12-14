@@ -1,4 +1,4 @@
-"""Room state machine, sleigh intro, shrinking search zone, and scoring logic."""
+"""Room state machine, Krampus AI, environmental hazards, and scoring logic."""
 
 import json
 import math
@@ -29,15 +29,32 @@ class Room:
             "play_start": 0.0,
             "msg": "",
         }
-        self.gift = {"x": 0.0, "y": 0.0, "holder": 0, "protect_until": 0.0}
+        self.gift = {"x": 0.0, "y": 0.0, "holder": 0, "protect_until": 0.0, "held_since": 0.0}
         self.zone_offset = (0.0, 0.0)
         self.sleigh = None
         self.pulse = {"seq": 0, "x": 0.0, "y": 0.0, "next_at": 0.0}
+        self.event_seq = 0
+        self.latest_event: list | None = None
+        self.boosts = [{"x": bx, "y": by, "ready_at": 0.0} for bx, by in self.game_map.boost_spots]
+        kx, ky = self.game_map.krampus_spawn
+        self.krampus = {
+            "x": kx,
+            "y": ky,
+            "enraged": False,
+            "surge_at": 0.0,
+            "surge_until": 0.0,
+            "pause_until": 0.0,
+            "patrol_idx": 0,
+        }
         self.respawn_gift()
 
     def host_id(self) -> int:
         online = [i for i, p in self.players.items() if p["online"]]
         return min(online) if online else 0
+
+    def emit_event(self, text: str, kind: str, x: float, y: float) -> None:
+        self.event_seq += 1
+        self.latest_event = [self.event_seq, text, kind, round(x), round(y)]
 
     def _reset_zone_offset(self) -> None:
         angle = random.uniform(0.0, math.tau)
@@ -48,13 +65,13 @@ class Room:
         self.gift["x"], self.gift["y"] = self.game_map.free_spot()
         self.gift["holder"] = 0
         self.gift["protect_until"] = 0.0
+        self.gift["held_since"] = 0.0
         self._reset_zone_offset()
 
     def _build_sleigh_path(self) -> dict:
         gx, gy = self.gift["x"], self.gift["y"]
         sx = self.game_map.spawn_center_x - 520.0
         sy = self.game_map.spawn_center_y + random.uniform(-200.0, 200.0)
-        # Pass roughly over the drop area with random jitter so exact spot stays hidden
         ox = gx + random.uniform(-170.0, 170.0)
         oy = gy + random.uniform(-170.0, 170.0)
         ex = ox + (ox - sx) * 0.68
@@ -77,6 +94,7 @@ class Room:
             self.gift["x"], self.gift["y"] = p["x"], p["y"]
             self.gift["holder"] = 0
             self.gift["protect_until"] = 0.0
+            self.gift["held_since"] = 0.0
 
     def start_round(self, now: float) -> None:
         self.game["round"] += 1
@@ -84,11 +102,31 @@ class Room:
         self.game["intro_start"] = now
         self.game["until"] = now + self.cfg.intro_s
         self.game["msg"] = ""
-        for p in self.players.values():
+        for i, p in self.players.items():
             p["x"], p["y"] = self.game_map.spawn_point()
+            p["vx"] = p["vy"] = 0.0
+            p["stamina"] = self.cfg.stamina_max
+            p["stun_until"] = 0.0
+            p["boost_until"] = 0.0
+            p["spectator"] = False
+            if i not in self.scores:
+                self.scores[i] = {"name": p["name"], "pts": 0, "hold": 0.0}
         for s in self.scores.values():
             s["hold"] = 0.0
+        for b in self.boosts:
+            b["ready_at"] = 0.0
+        kx, ky = self.game_map.krampus_spawn
+        self.krampus = {
+            "x": kx,
+            "y": ky,
+            "enraged": False,
+            "surge_at": now + self.cfg.intro_s + self.cfg.countdown_s + self.cfg.krampus_surge_interval_s,
+            "surge_until": 0.0,
+            "pause_until": 0.0,
+            "patrol_idx": 0,
+        }
         self.pulse = {"seq": 0, "x": 0.0, "y": 0.0, "next_at": 0.0}
+        self.latest_event = None
         self.respawn_gift()
         self.sleigh = self._build_sleigh_path()
 
@@ -104,11 +142,11 @@ class Room:
         if winner in self.scores:
             self.scores[winner]["pts"] += self.cfg.win_points
             self.game["msg"] = (
-                f'{self.scores[winner]["name"]} wins round {self.game["round"]}!  '
+                f'{self.scores[winner]["name"]} survived round {self.game["round"]} with the Cursed Gift!  '
                 f'(+{self.cfg.win_points})'
             )
         else:
-            self.game["msg"] = f'Nobody held the gift at the end of round {self.game["round"]}.'
+            self.game["msg"] = f'Nobody held the Cursed Gift when round {self.game["round"]} ended.'
         self.game["phase"] = "round_end"
         self.game["until"] = now + self.cfg.result_s
 
@@ -124,16 +162,127 @@ class Room:
         zy = min(max_y, max(min_y, self.gift["y"] + self.zone_offset[1] * radius))
         return zx, zy, radius
 
+    def _update_boosts(self, now: float) -> None:
+        for b in self.boosts:
+            if now < b["ready_at"]:
+                continue
+            for p in self.players.values():
+                if not p["online"] or p["spectator"]:
+                    continue
+                if math.hypot(p["x"] - b["x"], p["y"] - b["y"]) <= self.cfg.boost_pick_r:
+                    p["boost_until"] = now + self.cfg.boost_dur_s
+                    p["stamina"] = self.cfg.stamina_max
+                    b["ready_at"] = now + self.cfg.boost_respawn_s
+                    self.emit_event(f'{p["name"]} grabbed a Frost Boost!', "boost", b["x"], b["y"])
+                    break
+
+    def _update_krampus(self, now: float, dt: float) -> None:
+        k = self.krampus
+        if now < k["pause_until"]:
+            k["enraged"] = False
+            return
+
+        holder_id = self.gift["holder"]
+        holder = self.players.get(holder_id) if holder_id else None
+        if holder and (not holder["online"] or holder["spectator"]):
+            holder = None
+
+        # Periodic enraged surge while chasing
+        if now >= k["surge_at"]:
+            k["surge_until"] = now + self.cfg.krampus_surge_dur_s
+            k["surge_at"] = now + self.cfg.krampus_surge_interval_s
+
+        surging = now < k["surge_until"]
+        k["enraged"] = surging or holder is not None
+
+        # Target selection: holder > nearest close player (<420) > patrol gift zones
+        target_x, target_y = k["x"], k["y"]
+        if holder:
+            target_x, target_y = holder["x"], holder["y"]
+        else:
+            best_d = 420.0
+            nearest = None
+            for p in self.players.values():
+                if not p["online"] or p["spectator"] or now < p["stun_until"]:
+                    continue
+                d = math.hypot(p["x"] - k["x"], p["y"] - k["y"])
+                if d < best_d:
+                    best_d = d
+                    nearest = p
+            if nearest:
+                target_x, target_y = nearest["x"], nearest["y"]
+            elif self.game_map.gift_zones:
+                zone = self.game_map.gift_zones[k["patrol_idx"] % len(self.game_map.gift_zones)]
+                target_x, target_y = zone.x, zone.y
+                if math.hypot(target_x - k["x"], target_y - k["y"]) < 110.0:
+                    k["patrol_idx"] = (k["patrol_idx"] + 1) % len(self.game_map.gift_zones)
+
+        dx = target_x - k["x"]
+        dy = target_y - k["y"]
+        dist = math.hypot(dx, dy)
+        if dist > 1.0:
+            if surging and holder:
+                kspeed = self.cfg.krampus_surge_speed
+            elif holder:
+                held_dur = max(0.0, now - self.gift["held_since"])
+                kspeed = min(self.cfg.krampus_max_speed, self.cfg.krampus_base_speed + held_dur * 0.85)
+            else:
+                kspeed = self.cfg.krampus_base_speed * 0.92
+            if self.game_map.near_bonfire(k["x"], k["y"]):
+                kspeed *= self.cfg.bonfire_krampus_slow
+            k["x"] += (dx / dist) * kspeed * dt
+            k["y"] += (dy / dist) * kspeed * dt
+            resolve_player_bounds_and_obstacles(
+                k, self.game_map, self.cfg.krampus_radius, iterations=self.cfg.collision_iterations
+            )
+
+        # Check Krampus catch
+        for pid, p in self.players.items():
+            if not p["online"] or p["spectator"]:
+                continue
+            if math.hypot(p["x"] - k["x"], p["y"] - k["y"]) < self.cfg.krampus_catch_r:
+                if pid == self.gift["holder"]:
+                    nx, ny = self.game_map.nearby_clear_spot(p["x"], p["y"])
+                    self.gift["x"], self.gift["y"] = nx, ny
+                    self.gift["holder"] = 0
+                    self.gift["protect_until"] = 0.0
+                    self.gift["held_since"] = 0.0
+                    self._reset_zone_offset()
+                    p["stun_until"] = now + self.cfg.krampus_stun_s
+                    s = self.scores.get(pid)
+                    if s:
+                        s["pts"] = max(0, s["pts"] - self.cfg.krampus_penalty_pts)
+                    k["pause_until"] = now + self.cfg.krampus_pause_s
+                    self.emit_event(
+                        f'KRAMPUS caught {p["name"]}! (-{self.cfg.krampus_penalty_pts} pts)',
+                        "krampus_hit",
+                        p["x"],
+                        p["y"],
+                    )
+                    break
+                if now >= p["stun_until"]:
+                    p["stun_until"] = now + self.cfg.krampus_swipe_stun_s
+                    k["pause_until"] = now + 1.4
+                    self.emit_event(f'Krampus swiped {p["name"]}!', "krampus_swipe", p["x"], p["y"])
+                    break
+
     def update_gift(self, now: float, dt: float) -> None:
         gift = self.gift
         holder = self.players.get(gift["holder"])
-        if holder is None:
+        if holder is None or not holder["online"] or holder["spectator"]:
             gift["holder"] = 0
             for i, p in self.players.items():
-                if p["online"] and math.hypot(p["x"] - gift["x"], p["y"] - gift["y"]) < self.cfg.pick_radius:
+                if (
+                    p["online"]
+                    and not p["spectator"]
+                    and now >= p["stun_until"]
+                    and math.hypot(p["x"] - gift["x"], p["y"] - gift["y"]) < self.cfg.pick_radius
+                ):
                     gift["holder"] = i
                     gift["protect_until"] = now + self.cfg.protect_s
+                    gift["held_since"] = now
                     self.pulse["next_at"] = now + self.cfg.holder_pulse_s
+                    self.emit_event(f'{p["name"]} grabbed the Cursed Gift!', "pickup", p["x"], p["y"])
                     break
         else:
             s = self.scores.get(gift["holder"])
@@ -152,11 +301,21 @@ class Room:
                     if (
                         i != gift["holder"]
                         and p["online"]
+                        and not p["spectator"]
+                        and now >= p["stun_until"]
                         and math.hypot(p["x"] - holder["x"], p["y"] - holder["y"]) < self.cfg.steal_radius
                     ):
+                        old_name = holder["name"]
                         gift["holder"] = i
                         gift["protect_until"] = now + self.cfg.protect_s
+                        gift["held_since"] = now
                         self.pulse["next_at"] = now + self.cfg.holder_pulse_s
+                        self.emit_event(
+                            f'{p["name"]} stole the Cursed Gift from {old_name}!',
+                            "steal",
+                            holder["x"],
+                            holder["y"],
+                        )
                         break
 
     def step(self, now: float, dt: float) -> None:
@@ -171,11 +330,47 @@ class Room:
 
         if phase not in ("intro", "countdown", "round_end"):
             for i, p in self.players.items():
-                if not p["online"]:
+                if not p["online"] or p["spectator"]:
                     continue
-                speed = self.cfg.speed * (self.cfg.holder_slow if self.gift["holder"] == i else 1.0)
-                p["x"] += p["dx"] * speed * dt
-                p["y"] += p["dy"] * speed * dt
+
+                is_holder = self.gift["holder"] == i
+                stunned = now < p["stun_until"]
+                on_ice = self.game_map.is_on_lake(p["x"], p["y"])
+                in_drift = self.game_map.in_snowdrift(p["x"], p["y"])
+                near_fire = self.game_map.near_bonfire(p["x"], p["y"])
+                boosted = now < p["boost_until"]
+
+                moving = math.hypot(p["dx"], p["dy"]) > 0.05 and not stunned
+                sprinting = bool(p["sprint"] and moving and not is_holder and p["stamina"] > 1.0)
+                if sprinting:
+                    p["stamina"] = max(0.0, p["stamina"] - self.cfg.stamina_drain * dt)
+                else:
+                    regen = self.cfg.stamina_regen * (self.cfg.bonfire_regen_mult if near_fire else 1.0)
+                    p["stamina"] = min(self.cfg.stamina_max, p["stamina"] + regen * dt)
+
+                speed = self.cfg.speed
+                if is_holder:
+                    speed *= self.cfg.holder_slow
+                elif sprinting:
+                    speed *= self.cfg.sprint_mult
+                if in_drift:
+                    speed *= self.cfg.snowdrift_slow
+                if on_ice:
+                    speed *= self.cfg.ice_speed_mult
+                if boosted:
+                    speed *= self.cfg.boost_mult
+
+                tvx = 0.0 if stunned else p["dx"] * speed
+                tvy = 0.0 if stunned else p["dy"] * speed
+                if on_ice:
+                    alpha = min(1.0, dt * self.cfg.ice_accel)
+                    p["vx"] += (tvx - p["vx"]) * alpha
+                    p["vy"] += (tvy - p["vy"]) * alpha
+                else:
+                    p["vx"], p["vy"] = tvx, tvy
+
+                p["x"] += p["vx"] * dt
+                p["y"] += p["vy"] * dt
                 resolve_player_bounds_and_obstacles(
                     p,
                     self.game_map,
@@ -191,7 +386,9 @@ class Room:
             game["play_start"] = now
             game["until"] = now + self.cfg.round_s
         elif phase == "playing":
+            self._update_boosts(now)
             self.update_gift(now, dt)
+            self._update_krampus(now, dt)
             if now >= game["until"]:
                 self.end_round(now)
         elif phase == "round_end" and now >= game["until"]:
@@ -200,15 +397,29 @@ class Room:
             else:
                 self.start_round(now)
 
+    def _player_flags(self, p: dict, now: float) -> int:
+        flags = 0
+        if now < p["stun_until"]:
+            flags |= 1
+        if now < p["boost_until"]:
+            flags |= 2
+        if p["spectator"]:
+            flags |= 4
+        if self.game_map.is_on_lake(p["x"], p["y"]):
+            flags |= 8
+        if self.game_map.in_snowdrift(p["x"], p["y"]):
+            flags |= 16
+        return flags
+
     def build_base_state(self, now: float) -> dict:
         """Build the shared portion of the tick state (without leaking unrevealed gift pos)."""
         game = self.game
         phase = game["phase"]
-        base = {
+        base: dict = {
             "p": [
-                [i, round(p["x"]), round(p["y"]), p["name"], p["color"]]
+                [i, round(p["x"], 1), round(p["y"], 1), p["name"], p["color"], self._player_flags(p, now)]
                 for i, p in self.players.items()
-                if p["online"]
+                if p["online"] and not p["spectator"]
             ],
             "s": [
                 phase,
@@ -216,10 +427,17 @@ class Room:
                 self.cfg.rounds,
                 max(0, math.ceil(game["until"] - now)),
                 game["msg"],
-                sorted(([s["name"], s["pts"], i] for i, s in self.scores.items()), key=lambda r: -r[1]),
+                sorted(
+                    ([s["name"], s["pts"], i, round(s["hold"], 1)] for i, s in self.scores.items()),
+                    key=lambda r: -r[1],
+                ),
             ],
             "h": self.host_id(),
+            "b": [1 if now >= b["ready_at"] else 0 for b in self.boosts],
         }
+
+        if self.latest_event:
+            base["ev"] = self.latest_event
 
         if phase == "intro" and self.sleigh:
             sl = self.sleigh
@@ -235,13 +453,15 @@ class Room:
                 sl["dur"],
             ]
 
-        if phase == "playing" and self.gift["holder"] == 0:
-            zx, zy, zr = self.current_search_zone(now)
-            if zr > 0:
-                base["z"] = [round(zx), round(zy), zr]
-
-        if phase == "playing" and self.gift["holder"] != 0 and self.pulse["seq"] > 0:
-            base["pu"] = [self.pulse["seq"], round(self.pulse["x"]), round(self.pulse["y"])]
+        if phase == "playing":
+            k = self.krampus
+            base["k"] = [round(k["x"], 1), round(k["y"], 1), 1 if k["enraged"] else 0, 1 if now < k["pause_until"] else 0]
+            if self.gift["holder"] == 0:
+                zx, zy, zr = self.current_search_zone(now)
+                if zr > 0:
+                    base["z"] = [round(zx), round(zy), zr]
+            elif self.pulse["seq"] > 0:
+                base["pu"] = [self.pulse["seq"], round(self.pulse["x"]), round(self.pulse["y"])]
 
         return base
 
@@ -258,7 +478,7 @@ class Room:
             holder = self.players.get(holder_id)
             hx = holder["x"] if holder else g["x"]
             hy = holder["y"] if holder else g["y"]
-            gift_field = [round(hx), round(hy), holder_id, prot]
+            gift_field = [round(hx, 1), round(hy, 1), holder_id, prot]
         elif phase == "playing":
             _, _, zr = self.current_search_zone(now)
             p = self.players.get(pid)
@@ -275,6 +495,16 @@ class Room:
 
         payload = dict(base)
         payload["g"] = gift_field
+        p = self.players.get(pid)
+        if p:
+            payload["me"] = [
+                p["seq"],
+                round(p["stamina"]),
+                1 if p["spectator"] else 0,
+                1 if self.game_map.near_bonfire(p["x"], p["y"]) else 0,
+                1 if now < p["boost_until"] else 0,
+                1 if now < p["stun_until"] else 0,
+            ]
         return json.dumps(payload)
 
 

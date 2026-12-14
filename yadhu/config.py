@@ -1,4 +1,4 @@
-"""Central configuration block for Gift Chase server."""
+"""Central configuration block for Gift Chase (Krampus Night) server."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,38 +10,70 @@ MAP_DATA_PATH = STATIC_DIR / "map.json"
 
 @dataclass(frozen=True)
 class GameConfig:
-    """Tunable gameplay and server timing parameters."""
+    """Tunable gameplay, hazard, Krampus AI, and server timing parameters."""
 
     # Movement & simulation (tuned for 6000x4000 map: ~31-38s crossing)
-    speed: float = 190.0          # map units per second
-    tick_hz: int = 20             # server updates per second
-    player_radius: float = 10.0   # player collision radius
-    spatial_cell_size: int = 200  # uniform spatial grid cell size
-    collision_iterations: int = 3 # solver passes to prevent corner snagging
+    speed: float = 190.0            # base map units per second
+    tick_hz: int = 20               # server updates per second
+    player_radius: float = 10.0     # player collision radius
+    spatial_cell_size: int = 200    # uniform spatial grid cell size
+    collision_iterations: int = 3   # solver passes to prevent corner snagging
 
-    # Gift & steal rules
-    pick_radius: float = 30.0     # distance to pick up a dropped gift
-    steal_radius: float = 28.0    # distance to steal from holder
-    protect_s: float = 2.0        # seconds after grab before steal is allowed
-    holder_slow: float = 0.9      # holder speed multiplier (10% slower)
+    # Sprint & stamina (non-holders only)
+    sprint_mult: float = 1.38
+    stamina_max: float = 100.0
+    stamina_drain: float = 34.0     # per second while sprinting
+    stamina_regen: float = 20.0     # per second while not sprinting
+
+    # Environmental hazards & pickups
+    snowdrift_slow: float = 0.62    # speed multiplier inside deep snowdrifts
+    ice_speed_mult: float = 1.12    # speed bonus on frozen lake
+    ice_accel: float = 3.2          # slippery traction rate on lake
+    bonfire_regen_mult: float = 2.2 # stamina regen multiplier near bonfire
+    bonfire_krampus_slow: float = 0.65
+    boost_mult: float = 1.32        # peppermint frost-dash speed multiplier
+    boost_dur_s: float = 3.5
+    boost_respawn_s: float = 22.0
+    boost_pick_r: float = 32.0
+
+    # Gift / Cursed Relic & steal rules
+    pick_radius: float = 32.0       # distance to pick up dropped relic
+    steal_radius: float = 28.0      # distance to steal from holder
+    protect_s: float = 2.0          # seconds after grab before steal is allowed
+    holder_slow: float = 0.9        # holder speed multiplier (10% slower)
+
+    # Krampus stalker AI
+    krampus_base_speed: float = 148.0
+    krampus_max_speed: float = 188.0
+    krampus_surge_speed: float = 218.0
+    krampus_surge_interval_s: float = 18.0
+    krampus_surge_dur_s: float = 3.5
+    krampus_catch_r: float = 34.0
+    krampus_stun_s: float = 1.8
+    krampus_swipe_stun_s: float = 1.2
+    krampus_pause_s: float = 2.2
+    krampus_penalty_pts: int = 2
+    krampus_radius: float = 14.0
 
     # Search zone, sleigh intro & holder pulse
-    intro_s: float = 9.0          # Santa sleigh flyover duration before countdown
-    sleigh_drop_t: float = 5.6    # seconds into intro when Santa drops the gift light
+    intro_s: float = 9.0
+    sleigh_drop_t: float = 5.6
     zone_radii: tuple[int, ...] = (620, 420, 260, 140, 0)
-    zone_step_s: float = 20.0     # seconds per search-zone shrink step
-    gift_reveal_dist: float = 550.0  # distance at which unheld gift is revealed to player
-    holder_pulse_s: float = 12.0  # seconds between periodic holder pulse pings
+    zone_step_s: float = 20.0
+    gift_reveal_dist: float = 550.0
+    holder_pulse_s: float = 12.0
 
     # Rounds, scoring & lifecycle
     rounds: int = 5
-    round_s: int = 180            # 3 minutes per round on the bigger map
+    round_s: int = 180
     countdown_s: int = 3
     result_s: int = 7
     win_points: int = 10
-    hold_bonus_s: float = 10.0    # +1 point each multiple of this held
-    grace_s: float = 15.0         # seconds a disconnected player slot is kept
-    max_players: int = 15         # per room
+    hold_bonus_s: float = 10.0
+    grace_s: float = 15.0
+    heartbeat_timeout_s: float = 12.0
+    max_msgs_per_sec: int = 60
+    max_players: int = 15
 
     @property
     def tick(self) -> float:

@@ -1,4 +1,4 @@
-"""FastAPI application, WebSocket endpoint, and authoritative 20 Hz game loop."""
+"""FastAPI application, WebSocket endpoint, heartbeat, and 20 Hz game loop."""
 
 import asyncio
 import json
@@ -23,6 +23,22 @@ async def game_loop() -> None:
         dt, last = now - last, now
         for code in list(rooms):
             room = rooms[code]
+
+            # Heartbeat timeout sweep: drop unresponsive sockets quickly
+            for pid, p in list(room.players.items()):
+                if p["online"] and now - p.get("last_seen", now) > CONFIG.heartbeat_timeout_s:
+                    ws = room.sockets.pop(pid, None)
+                    room.drop_held_gift(pid)
+                    p["online"] = False
+                    p["dx"] = p["dy"] = 0.0
+                    p["sprint"] = False
+                    p["left_at"] = now
+                    if ws is not None:
+                        try:
+                            await ws.close()
+                        except Exception:
+                            pass
+
             room.step(now, dt)
             if not room.players:
                 rooms.pop(code, None)
@@ -79,6 +95,7 @@ async def ws_endpoint(ws: WebSocket):
         await refuse(ws, "Room not found. Check the code.")
         return
 
+    now = time.perf_counter()
     pid = room.tokens.get(token) if token else None
     if pid in room.players:
         old = room.sockets.get(pid)
@@ -88,8 +105,11 @@ async def ws_endpoint(ws: WebSocket):
                 await old.close()
             except Exception:
                 pass
-        room.players[pid]["online"] = True
-        room.players[pid]["dx"] = room.players[pid]["dy"] = 0.0
+        p = room.players[pid]
+        p["online"] = True
+        p["dx"] = p["dy"] = 0.0
+        p["sprint"] = False
+        p["last_seen"] = now
     else:
         if sum(1 for p in room.players.values() if p["online"]) >= CONFIG.max_players:
             await refuse(ws, "That room is full.")
@@ -97,15 +117,25 @@ async def ws_endpoint(ws: WebSocket):
         pid, room.next_id = room.next_id, room.next_id + 1
         name = name or f"P{pid}"
         x, y = GAME_MAP.spawn_point()
+        mid_round = room.game["phase"] in ("intro", "countdown", "playing")
         room.players[pid] = {
             "x": x,
             "y": y,
+            "vx": 0.0,
+            "vy": 0.0,
             "dx": 0.0,
             "dy": 0.0,
+            "sprint": False,
+            "seq": 0,
+            "stamina": CONFIG.stamina_max,
+            "stun_until": 0.0,
+            "boost_until": 0.0,
+            "spectator": mid_round,
             "name": name,
             "color": f"hsl({random.randint(0, 359)},80%,55%)",
             "online": True,
             "left_at": 0.0,
+            "last_seen": now,
         }
         room.scores[pid] = {"name": name, "pts": 0, "hold": 0.0}
         if token:
@@ -120,20 +150,54 @@ async def ws_endpoint(ws: WebSocket):
             "h": GAME_MAP.height,
         })
     )
+
+    msg_window_start = time.perf_counter()
+    msg_count = 0
+    explicit_leave = False
     try:
         while True:
-            msg = json.loads(await ws.receive_text())
+            raw_text = await ws.receive_text()
+            t_now = time.perf_counter()
+            if pid in room.players:
+                room.players[pid]["last_seen"] = t_now
+
+            if t_now - msg_window_start >= 1.0:
+                msg_window_start = t_now
+                msg_count = 0
+            msg_count += 1
+            if msg_count > CONFIG.max_msgs_per_sec:
+                continue
+
+            msg = json.loads(raw_text)
+            if not isinstance(msg, dict):
+                continue
+
+            if "ping" in msg:
+                await ws.send_text(json.dumps({"pong": msg["ping"]}))
+                continue
+
+            if msg.get("leave"):
+                explicit_leave = True
+                break
+
             if msg.get("start"):
                 if pid == room.host_id() and room.game["phase"] in ("lobby", "game_over"):
-                    room.start_game(time.perf_counter())
+                    room.start_game(t_now)
                 continue
+
             dx, dy = float(msg.get("dx", 0)), float(msg.get("dy", 0))
             if not (math.isfinite(dx) and math.isfinite(dy)):
                 continue
             length = math.hypot(dx, dy)
-            if length > 1:
+            if length > 1.0:
                 dx, dy = dx / length, dy / length
-            room.players[pid]["dx"], room.players[pid]["dy"] = dx, dy
+            seq = int(msg.get("seq", 0))
+            sprint = bool(msg.get("sprint", False))
+            p = room.players[pid]
+            p["dx"], p["dy"] = dx, dy
+            p["sprint"] = sprint
+            if seq > p["seq"]:
+                p["seq"] = seq
     except Exception:
         pass
     finally:
@@ -142,6 +206,13 @@ async def ws_endpoint(ws: WebSocket):
             p = room.players.get(pid)
             if p:
                 room.drop_held_gift(pid)
-                p["online"] = False
-                p["dx"] = p["dy"] = 0.0
-                p["left_at"] = time.perf_counter()
+                if explicit_leave:
+                    room.players.pop(pid, None)
+                    room.scores.pop(pid, None)
+                    for t in [t for t, owner in room.tokens.items() if owner == pid]:
+                        room.tokens.pop(t, None)
+                else:
+                    p["online"] = False
+                    p["dx"] = p["dy"] = 0.0
+                    p["sprint"] = False
+                    p["left_at"] = time.perf_counter()
