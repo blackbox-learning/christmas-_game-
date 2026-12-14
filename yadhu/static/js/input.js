@@ -17,6 +17,10 @@ export function setSettingsModalOpen(open) {
   if (settingsOpen) keys.clear();
 }
 
+export function getAimDirection() {
+  return { fx: -Math.sin(yaw), fz: -Math.cos(yaw) };
+}
+
 export function getMoveVector() {
   const f = (keys.has("KeyW") ? 1 : 0) - (keys.has("KeyS") ? 1 : 0);
   const r = (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0);
@@ -41,6 +45,8 @@ export function initInput({
   isPlaying,
   onStart,
   onMove,
+  onDash,
+  onThrow,
   onSpectateNext,
 }) {
   addEventListener("keydown", (e) => {
@@ -52,10 +58,28 @@ export function initInput({
     } else if (e.code === "Tab" && isPlaying()) {
       e.preventDefault();
       if (onSpectateNext) onSpectateNext();
+    } else if (e.code === "Space" && !e.repeat && phase === "playing" && isConnected()) {
+      e.preventDefault();
+      const { dx, dz } = getMoveVector();
+      const aim = getAimDirection();
+      const dLen = Math.hypot(dx, dz);
+      if (onDash) onDash(dLen > 0.1 ? dx : aim.fx, dLen > 0.1 ? dz : aim.fz);
+    } else if (e.code === "KeyF" && !e.repeat && phase === "playing" && isConnected()) {
+      const aim = getAimDirection();
+      if (onThrow) onThrow(aim.fx, aim.fz);
     }
   });
   addEventListener("keyup", (e) => keys.delete(e.code));
   addEventListener("blur", () => keys.clear());
+
+  addEventListener("mousedown", (e) => {
+    if (settingsOpen || e.button !== 0) return;
+    if (document.pointerLockElement !== domElement) return;
+    if (getPhase() === "playing" && isConnected() && onThrow) {
+      const aim = getAimDirection();
+      onThrow(aim.fx, aim.fz);
+    }
+  });
 
   hintEl.onclick = () => {
     if (!settingsOpen) domElement.requestPointerLock();

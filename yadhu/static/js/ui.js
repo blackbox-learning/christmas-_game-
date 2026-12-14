@@ -8,6 +8,7 @@ const topLeft = document.getElementById("topLeft");
 const roomTag = document.getElementById("roomTag");
 const pingTag = document.getElementById("pingTag");
 const hud = document.getElementById("hud");
+const nightBanner = document.getElementById("nightBanner");
 const feedEl = document.getElementById("feed");
 const center = document.getElementById("center");
 const board = document.getElementById("board");
@@ -97,6 +98,13 @@ function ensureMinimapBackdrop(map) {
     ctx.arc(bf.x * sx, bf.y * sy, 2.2, 0, Math.PI * 2);
     ctx.fill();
   }
+  for (const pt of map.portals || []) {
+    ctx.strokeStyle = "#52d8ff";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(pt.x * sx, pt.y * sy, 3.2, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 }
 
 export function updateMinimap(map, gs, me, yaw, lastPulseMs) {
@@ -116,6 +124,24 @@ export function updateMinimap(map, gs, me, yaw, lastPulseMs) {
   const sx = minimap.width / map.width;
   const sy = minimap.height / map.height;
   const now = performance.now();
+
+  // Extraction Shrine marker on minimap
+  if (ph === "playing" && gs.sh) {
+    const [shx, shy, active] = gs.sh;
+    mmCtx.strokeStyle = active ? "#45f5b8" : "#7890a8";
+    mmCtx.lineWidth = active ? 2 : 1;
+    mmCtx.beginPath();
+    mmCtx.arc(shx * sx, shy * sy, active ? 5.5 + Math.sin(now * 0.008) * 1.5 : 4, 0, Math.PI * 2);
+    mmCtx.stroke();
+  }
+
+  // Bonus presents on minimap
+  if (ph === "playing" && gs.bg) {
+    mmCtx.fillStyle = "#2ad67a";
+    for (const [bx, by] of gs.bg) {
+      mmCtx.fillRect(bx * sx - 2, by * sy - 2, 4, 4);
+    }
+  }
 
   // Ready Frost Boost markers
   if (ph === "playing" && gs.b && map.boosts) {
@@ -457,7 +483,7 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
     specBanner.style.display = isSpec && ph === "playing" ? "block" : "none";
 
     if (ph === "playing" && meMeta && !isSpec) {
-      const [, stamina, , nearFire, boosted, stunned] = meMeta;
+      const [, stamina, , nearFire, boosted, stunned, dashCd, throwCd, chilled, dashing, portalCd] = meMeta;
       staminaWrap.style.display = "flex";
       staminaFill.style.width = `${Math.max(0, Math.min(100, stamina))}%`;
       staminaFill.style.background =
@@ -466,7 +492,11 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
           : boosted
           ? "linear-gradient(90deg, #4ef5c8, #ffe066)"
           : "linear-gradient(90deg, #3ac7f2, #7ef9c8)";
-      staminaLabel.textContent = holderId === me ? "Carrying Cursed Gift (No Sprint)" : `Shift: Sprint (${stamina}%)`;
+      const dashText = holderId === me ? "Dash: --" : dashCd > 0 ? `Dash: ${dashCd}s` : "Space: Dash Ready";
+      const throwText = holderId === me ? "Snowball: --" : throwCd > 0 ? `Snowball: ${throwCd}s` : "Click/F: Snowball";
+      staminaLabel.textContent = holderId === me
+        ? "Carrying Cursed Gift (No Sprint/Dash)"
+        : `Stamina ${stamina}% · ${dashText} · ${throwText}`;
 
       const selfRow = gs.p.find((r) => r[0] === me);
       const flags = selfRow ? selfRow[5] || 0 : 0;
@@ -475,27 +505,55 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
       if (flags & 16) chips.push("🌨️ Deep Snowdrift (Slow)");
       if (nearFire) chips.push("🔥 Bonfire Warmth (2x Stamina)");
       if (boosted) chips.push("⚡ Frost Boost!");
+      if (chilled) chips.push("🥶 Chilled (Slow)");
+      if (dashing) chips.push("💨 Snow Dash!");
+      if (portalCd > 0) chips.push(`🌀 Portal: ${portalCd}s`);
       if (stunned) chips.push("💫 Stunned by Krampus!");
       statusChips.innerHTML = chips.map((c) => `<span class="chip">${c}</span>`).join("");
     } else {
       staminaWrap.style.display = "none";
     }
 
+    if (ph === "playing" && gs.ne) {
+      const [evKind, evSecs] = gs.ne;
+      const titles = {
+        blizzard: `❄️ BLIZZARD · ${evSecs}s`,
+        blood_moon: `🌕 BLOOD MOON (+2 Steal Pts) · ${evSecs}s`,
+        blackout: `🕯️ BLACKOUT · ${evSecs}s`,
+      };
+      nightBanner.textContent = titles[evKind] || "";
+      nightBanner.style.display = "block";
+    } else {
+      nightBanner.style.display = "none";
+    }
+
     const holderName = (gs.p.find((r) => r[0] === holderId) || [])[3];
     let giftLine;
     if (holderId === me) {
-      giftLine = krampusDist < 45 ? "YOU have the Cursed Gift! KRAMPUS IS RIGHT BEHIND YOU!" : "YOU have the Cursed Gift! Keep running!";
+      if (gs.sh && gs.sh[2]) {
+        const pct = Math.round((gs.sh[3] || 0) * 100);
+        giftLine = pct > 0
+          ? `EXTRACTING AT ${gs.sh[5].toUpperCase()}... ${pct}%`
+          : `YOU have the Gift! Reach ${gs.sh[5]} Shrine to Extract (+12 pts)!`;
+      } else {
+        giftLine = krampusDist < 45 ? "KRAMPUS IS RIGHT BEHIND YOU!" : "YOU have the Gift! Survive until Shrine opens!";
+      }
     } else if (holderId) {
-      giftLine = `${holderName} has the Cursed Gift! Chase them!`;
+      if (gs.sh && gs.sh[2] && gs.sh[3] > 0.05) {
+        giftLine = `⚠️ ${holderName} IS EXTRACTING AT ${gs.sh[5].toUpperCase()} (${Math.round(gs.sh[3] * 100)}%)! STOP THEM!`;
+      } else {
+        giftLine = `${holderName} has the Cursed Gift!`;
+      }
     } else if (gx !== null) {
       giftLine = gs.z ? "The Cursed Gift is nearby! Grab it!" : "Cursed Gift revealed! Grab it!";
     } else {
       giftLine = "Search inside the crimson aurora zone!";
     }
+    const shrineNote = ph === "playing" && gs.sh && !gs.sh[2] ? `  ·  Shrine in ${gs.sh[4]}s` : "";
 
     hud.textContent =
       ph === "playing"
-        ? `Round ${round}/${total}  ·  ${mmss(left)}\n${giftLine}`
+        ? `Round ${round}/${total}  ·  ${mmss(left)}${shrineNote}\n${giftLine}`
         : ph === "intro"
         ? `Round ${round}/${total}  ·  Look up at Santa!`
         : "";

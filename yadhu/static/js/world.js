@@ -14,7 +14,7 @@ const FOG_COLOR = 0x162231;
 scene.background = new THREE.Color(FOG_COLOR);
 scene.fog = new THREE.FogExp2(FOG_COLOR, QUALITY_PRESETS.medium.fogDensity);
 
-export const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 950);
+export const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 1200);
 
 // Horror midnight dusk lighting: cold hemisphere + moonlight + player flashlight
 const hemiLight = new THREE.HemisphereLight(0x5b7ea8, 0x121923, 0.56);
@@ -68,7 +68,7 @@ const skyMat = new THREE.ShaderMaterial({
     }
   `,
 });
-const skyDome = new THREE.Mesh(new THREE.SphereGeometry(840, 24, 16), skyMat);
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(1050, 24, 16), skyMat);
 scene.add(skyDome);
 
 addEventListener("resize", () => {
@@ -210,7 +210,7 @@ function buildGroundAndMountains(map) {
   const bMaxZ = (map.bounds ? map.bounds.maxY : map.height - 160) * SCALE;
 
   // Subdivided ground with flat playable interior and rolling snowy foothills outside bounds
-  const gGeo = new THREE.PlaneGeometry(W + 900, H + 900, 140, 100);
+  const gGeo = new THREE.PlaneGeometry(W + 1000, H + 1000, 160, 110);
   gGeo.rotateX(-Math.PI / 2);
   gGeo.translate(W / 2, 0, H / 2);
 
@@ -224,8 +224,8 @@ function buildGroundAndMountains(map) {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
-    const ox = Math.max(0, bMinX - 8 - x, x - (bMaxX + 8));
-    const oz = Math.max(0, bMinZ - 8 - z, z - (bMaxZ + 8));
+    const ox = Math.max(0, bMinX - 1 - x, x - (bMaxX + 1));
+    const oz = Math.max(0, bMinZ - 1 - z, z - (bMaxZ + 1));
     const out = Math.hypot(ox, oz);
 
     if (out > 0) {
@@ -305,7 +305,7 @@ function buildGroundAndMountains(map) {
     scene.add(rim, lake);
   }
 
-  // Merged two-tier snow-capped mountain ring forming the valley border right at bounds
+  // Merged two-tier snow-capped mountain ring strictly outside playable bounds on all edges & corners
   const mtnGeos = [];
   const cRock = new THREE.Color(0x273547);
   const cSnow = new THREE.Color(0xb6cbe0);
@@ -314,8 +314,8 @@ function buildGroundAndMountains(map) {
   const centerX = (bMinX + bMaxX) / 2;
   const centerZ = (bMinZ + bMaxZ) / 2;
   const rings = [
-    { count: 72, extraPad: -2, minH: 56, varH: 36, minRad: 34, varRad: 14 },
-    { count: 44, extraPad: 58, minH: 110, varH: 58, minRad: 76, varRad: 28 },
+    { count: 96, extraPad: 2.0, minH: 58, varH: 36, minRad: 36, varRad: 14 },
+    { count: 54, extraPad: 62, minH: 115, varH: 60, minRad: 80, varRad: 28 },
   ];
   for (const ring of rings) {
     for (let i = 0; i < ring.count; i++) {
@@ -326,8 +326,19 @@ function buildGroundAndMountains(map) {
       const dirZ = Math.sin(t);
       const rectDist = 1 / Math.max(Math.abs(dirX) / halfW, Math.abs(dirZ) / halfH);
       const pad = mr + ring.extraPad + (ring.minH > 80 ? (i % 3) * 14 : (i % 2) * 3);
-      const px = centerX + dirX * (rectDist + pad);
-      const pz = centerZ + dirZ * (rectDist + pad);
+      let px = centerX + dirX * (rectDist + pad);
+      let pz = centerZ + dirZ * (rectDist + pad);
+      // Guarantee perpendicular clearance >= mr + extraPad on slanted sides & corners
+      const minClear = mr + ring.extraPad;
+      const dxWall = Math.abs(px - centerX) - halfW;
+      const dzWall = Math.abs(pz - centerZ) - halfH;
+      if (dxWall < minClear && dzWall < minClear) {
+        if (dxWall >= dzWall) {
+          px = centerX + Math.sign(dirX || 1) * (halfW + minClear);
+        } else {
+          pz = centerZ + Math.sign(dirZ || 1) * (halfH + minClear);
+        }
+      }
       const cone = new THREE.ConeGeometry(mr, mh, 6).toNonIndexed();
       cone.rotateY(i * 0.75);
       cone.translate(px, mh / 2 - 4, pz);
@@ -517,12 +528,14 @@ function buildVillageStructures(map) {
     addWindow(wx, 4.1, wz, 0.55, 0.7, 0.55);
   }
 
+  let windowMeshRef = null;
   const addMerged = (geos, mat, castShadow = true) => {
-    if (!geos.length) return;
+    if (!geos.length) return null;
     const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
     mesh.castShadow = castShadow;
     mesh.receiveShadow = true;
     scene.add(mesh);
+    return mesh;
   };
 
   addMerged(stoneGeos, new THREE.MeshLambertMaterial({ vertexColors: true }));
@@ -530,7 +543,7 @@ function buildVillageStructures(map) {
   addMerged(roofWoodGeos, new THREE.MeshLambertMaterial({ color: 0x31251f }));
   addMerged(snowGeos, new THREE.MeshLambertMaterial({ color: 0xdbe7f3 }));
   addMerged(chimneyGeos, new THREE.MeshLambertMaterial({ color: 0x525760 }));
-  addMerged(
+  windowMeshRef = addMerged(
     windowGeos,
     new THREE.MeshLambertMaterial({
       color: 0xffb357,
@@ -539,6 +552,7 @@ function buildVillageStructures(map) {
     }),
     false
   );
+  villageWindowMesh = windowMeshRef;
 }
 
 function buildPineVariant(variantIdx) {
@@ -647,14 +661,14 @@ function buildInstancedProps(map) {
     scene.add(rockInst);
   }
 
-  // Lamp posts along roads and central square
+  // Lamp posts along roads, central square, church, mill, and east hamlet (8000x5400)
   lampPositions.length = 0;
   const lampCoords = [
-    [680, 1890], [680, 2110], [1150, 1890], [1750, 2110], [2300, 1890],
-    [2620, 1820], [2980, 1820], [2620, 2180], [2980, 2180],
-    [2700, 1300], [2900, 2650], [3350, 1890], [3950, 2110], [4540, 1890],
-    [5050, 2110], [1060, 1060], [1900, 1140], [3920, 1220], [4380, 1220],
-    [1600, 2900], [3850, 2820], [4540, 2500],
+    [900, 2580], [900, 2820], [1600, 2580], [2350, 2820], [3100, 2580],
+    [3560, 2460], [4040, 2460], [3560, 2940], [4040, 2940],
+    [3690, 1780], [3910, 3550], [4550, 2580], [5350, 2820], [6150, 2580],
+    [6850, 2820], [1360, 1360], [2500, 1460], [5260, 1400], [5880, 1400],
+    [2050, 4000], [5350, 3850], [6150, 3380], [2500, 2700], [6150, 1960],
   ];
   for (const [lx, ly] of lampCoords) {
     const v = new THREE.Vector3(lx * SCALE + 0.65, 3.8, ly * SCALE);
@@ -675,6 +689,7 @@ function buildInstancedProps(map) {
     new THREE.MeshLambertMaterial({ color: 0xffc870, emissive: 0xff9a2e, emissiveIntensity: 1.5 }),
     lampPositions.length
   );
+  villageLampBulbs = lampBulbs;
   lampPositions.forEach((lp, i) => {
     dummy.position.set(lp.x - 0.65, 0, lp.z);
     dummy.rotation.set(0, 0, 0);
@@ -768,6 +783,90 @@ function registerCameraColliders(map) {
 
 const bonfireFlames = [];
 const boostMeshes = [];
+const portalRings = [];
+let villageWindowMesh = null;
+let villageLampBulbs = null;
+
+// Extraction Shrine visuals (base ring + 4 rune pillars + sky beam + capture ring)
+const shrineGroup = new THREE.Group();
+const shrineBaseRing = new THREE.Mesh(
+  new THREE.RingGeometry(8.4, 9.2, 36),
+  new THREE.MeshBasicMaterial({
+    color: 0x38f2b8,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  })
+);
+shrineBaseRing.rotation.x = -Math.PI / 2;
+shrineBaseRing.position.y = 0.08;
+
+const shrineProgRing = new THREE.Mesh(
+  new THREE.CircleGeometry(8.4, 36),
+  new THREE.MeshBasicMaterial({
+    color: 0xffe066,
+    transparent: true,
+    opacity: 0.35,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  })
+);
+shrineProgRing.rotation.x = -Math.PI / 2;
+shrineProgRing.position.y = 0.09;
+shrineProgRing.scale.setScalar(0.01);
+
+const shrineSkyBeam = new THREE.Mesh(
+  new THREE.CylinderGeometry(1.6, 2.8, 120, 16, 1, true),
+  new THREE.MeshBasicMaterial({
+    color: 0x45f5b8,
+    transparent: true,
+    opacity: 0.28,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  })
+);
+shrineSkyBeam.position.y = 60;
+shrineGroup.add(shrineBaseRing, shrineProgRing, shrineSkyBeam);
+const shrinePillarMat = new THREE.MeshLambertMaterial({ color: 0x4a5b6e, emissive: 0x10332a });
+for (let i = 0; i < 4; i++) {
+  const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
+  const pil = new THREE.Mesh(new THREE.BoxGeometry(0.9, 4.4, 0.9), shrinePillarMat);
+  pil.position.set(Math.cos(ang) * 9.0, 2.2, Math.sin(ang) * 9.0);
+  shrineGroup.add(pil);
+}
+shrineGroup.visible = false;
+scene.add(shrineGroup);
+
+// Pools for flying snowballs & bonus presents
+const snowballPool = [];
+const bonusGiftPool = [];
+
+function ensureDynamicPools() {
+  if (snowballPool.length) return;
+  const sbGeo = new THREE.SphereGeometry(0.45, 8, 6);
+  const sbMat = new THREE.MeshBasicMaterial({ color: 0xdff4ff, fog: false });
+  for (let i = 0; i < 20; i++) {
+    const m = new THREE.Mesh(sbGeo, sbMat);
+    m.visible = false;
+    scene.add(m);
+    snowballPool.push(m);
+  }
+  const bgBoxMat = new THREE.MeshLambertMaterial({ color: 0x2ad67a, emissive: 0x0b5e32 });
+  const bgRibMat = new THREE.MeshLambertMaterial({ color: 0xffd24d, emissive: 0x664400 });
+  for (let i = 0; i < 5; i++) {
+    const g = new THREE.Group();
+    const b = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.1), bgBoxMat);
+    const r1 = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 0.22), bgRibMat);
+    const r2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.2, 1.2), bgRibMat);
+    g.add(b, r1, r2);
+    g.visible = false;
+    scene.add(g);
+    bonusGiftPool.push(g);
+  }
+}
 
 function buildHazardsAndPickups(map) {
   // Deep snowdrifts (slow terrain)
@@ -851,6 +950,40 @@ function buildHazardsAndPickups(map) {
     scene.add(crystal);
     boostMeshes.push(crystal);
   }
+
+  // Fast-travel Snow Portals
+  portalRings.length = 0;
+  const portalMat = new THREE.MeshBasicMaterial({
+    color: 0x52d8ff,
+    transparent: true,
+    opacity: 0.78,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const portalCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xb066ff,
+    transparent: true,
+    opacity: 0.45,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  for (const pt of map.portals || []) {
+    const px = pt.x * SCALE;
+    const pz = pt.y * SCALE;
+    const g = new THREE.Group();
+    g.position.set(px, 0.10, pz);
+    const outer = new THREE.Mesh(new THREE.RingGeometry(3.2, 4.2, 24), portalMat);
+    outer.rotation.x = -Math.PI / 2;
+    const inner = new THREE.Mesh(new THREE.RingGeometry(1.2, 2.5, 6), portalCoreMat);
+    inner.rotation.x = -Math.PI / 2;
+    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0), portalMat);
+    orb.position.y = 2.0;
+    g.add(outer, inner, orb);
+    scene.add(g);
+    portalRings.push({ group: g, inner, orb });
+  }
 }
 
 let sleighController = null;
@@ -868,7 +1001,10 @@ export async function buildWorld() {
   buildInstancedProps(map);
   buildHazardsAndPickups(map);
   initSnowParticles();
-  sleighController = createSantaSleigh(scene, snowSystem.material.map);
+  ensureDynamicPools();
+  sleighController = createSantaSleigh(scene, snowSystem.material.map, () => {
+    triggerScreenShake(0.35, 0.25);
+  });
   krampusController = createKrampus(scene);
   applyQuality(currentQuality);
 }
@@ -1129,6 +1265,53 @@ export function updateGift(gs, meshes, timeSec, dt = 0.016) {
     }
   }
 
+  // Update flying snowballs
+  const sbs = isPlaying && gs.sb ? gs.sb : [];
+  for (let i = 0; i < snowballPool.length; i++) {
+    const m = snowballPool[i];
+    if (i < sbs.length) {
+      m.visible = true;
+      m.position.set(sbs[i][1] * SCALE, 1.45, sbs[i][2] * SCALE);
+    } else {
+      m.visible = false;
+    }
+  }
+
+  // Update Bonus Presents
+  const bgs = isPlaying && gs.bg ? gs.bg : [];
+  for (let i = 0; i < bonusGiftPool.length; i++) {
+    const m = bonusGiftPool[i];
+    if (i < bgs.length) {
+      m.visible = true;
+      m.position.set(bgs[i][0] * SCALE, 1.0 + Math.sin(timeSec * 3 + i) * 0.22, bgs[i][1] * SCALE);
+      m.rotation.y = timeSec * 1.6;
+    } else {
+      m.visible = false;
+    }
+  }
+
+  // Extraction Shrine visuals
+  if (isPlaying && gs.sh) {
+    const [sx, sy, active, prog] = gs.sh;
+    shrineGroup.visible = true;
+    shrineGroup.position.set(sx * SCALE, 0, sy * SCALE);
+    shrineSkyBeam.visible = Boolean(active);
+    shrineBaseRing.material.color.setHex(active ? 0x45f5b8 : 0x5c728a);
+    shrineBaseRing.material.opacity = active ? 0.72 + Math.sin(timeSec * 4) * 0.16 : 0.35;
+    shrineProgRing.visible = Boolean(active) && prog > 0.01;
+    shrineProgRing.scale.setScalar(Math.max(0.02, prog));
+  } else {
+    shrineGroup.visible = false;
+  }
+
+  // Rotate fast-travel portals
+  for (let i = 0; i < portalRings.length; i++) {
+    const pr = portalRings[i];
+    pr.inner.rotation.z = timeSec * 1.8;
+    pr.orb.rotation.y = timeSec * 2.2;
+    pr.orb.position.y = 1.9 + Math.sin(timeSec * 3 + i) * 0.25;
+  }
+
   // Search zone aurora when unheld
   if (isPlaying && !holderId && gs.z) {
     const [zx, zy, zr] = gs.z;
@@ -1291,11 +1474,40 @@ export function getKrampusDistance(mine) {
   return kp.distanceTo(mine.group.position);
 }
 
-export function updateEnvironment(dt, mine, yaw = 0) {
+const BASE_FOG_COLOR = new THREE.Color(FOG_COLOR);
+const BLOOD_FOG_COLOR = new THREE.Color(0x311018);
+const BLACKOUT_FOG_COLOR = new THREE.Color(0x090e16);
+const BASE_MOON_COLOR = new THREE.Color(0x9cb9e6);
+const BLOOD_MOON_COLOR = new THREE.Color(0xff5e5e);
+
+export function updateEnvironment(dt, mine, yaw = 0, nightEvent = "") {
   skyDome.position.set(camera.position.x, 0, camera.position.z);
 
+  // Dynamic Night Events atmosphere
+  const preset = QUALITY_PRESETS[currentQuality];
+  const isBlizzard = nightEvent === "blizzard";
+  const isBlood = nightEvent === "blood_moon";
+  const isBlackout = nightEvent === "blackout";
+
+  const targetFogCol = isBlood ? BLOOD_FOG_COLOR : isBlackout ? BLACKOUT_FOG_COLOR : BASE_FOG_COLOR;
+  scene.fog.color.lerp(targetFogCol, Math.min(1, dt * 2.5));
+  scene.background.copy(scene.fog.color);
+  skyMat.uniforms.uHorizon.value.copy(scene.fog.color);
+
+  const targetFogDensity = preset.fogDensity * (isBlizzard ? 1.85 : isBlackout ? 1.3 : 1.0);
+  scene.fog.density += (targetFogDensity - scene.fog.density) * Math.min(1, dt * 2.5);
+
+  moonLight.color.lerp(isBlood ? BLOOD_MOON_COLOR : BASE_MOON_COLOR, Math.min(1, dt * 2.5));
+  const targetHemi = isBlackout ? 0.20 : 0.56;
+  const targetMoon = isBlackout ? 0.25 : isBlood ? 0.95 : 0.80;
+  hemiLight.intensity += (targetHemi - hemiLight.intensity) * Math.min(1, dt * 3);
+  moonLight.intensity += (targetMoon - moonLight.intensity) * Math.min(1, dt * 3);
+
+  if (villageWindowMesh) villageWindowMesh.visible = !isBlackout;
+  if (villageLampBulbs) villageLampBulbs.visible = !isBlackout;
+
   if (millSailsGroup) {
-    millSailsGroup.rotation.z += dt * 0.35;
+    millSailsGroup.rotation.z += dt * (isBlizzard ? 0.95 : 0.35);
   }
 
   // Flicker village bonfires
@@ -1308,16 +1520,17 @@ export function updateEnvironment(dt, mine, yaw = 0) {
 
   // Update falling snow around the camera using modulo wrap
   if (snowSystem) {
-    const count = QUALITY_PRESETS[currentQuality].snowCount;
+    const count = preset.snowCount;
+    const snowMult = isBlizzard ? 2.8 : 1.0;
     const cx = camera.position.x;
     const cz = camera.position.z;
     const span = 110;
     const half = span * 0.5;
     for (let i = 0; i < count; i++) {
       const idx = i * 3;
-      let sx = snowPositions[idx] + snowVelocities[idx] * dt;
-      let sy = snowPositions[idx + 1] + snowVelocities[idx + 1] * dt;
-      let sz = snowPositions[idx + 2] + snowVelocities[idx + 2] * dt;
+      let sx = snowPositions[idx] + snowVelocities[idx] * dt * snowMult;
+      let sy = snowPositions[idx + 1] + snowVelocities[idx + 1] * dt * (isBlizzard ? 1.8 : 1.0);
+      let sz = snowPositions[idx + 2] + snowVelocities[idx + 2] * dt * snowMult;
 
       if (sy < 0) sy += 40;
       sx = cx - half + ((((sx - (cx - half)) % span) + span) % span);

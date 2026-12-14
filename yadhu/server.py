@@ -16,11 +16,19 @@ from map import GAME_MAP
 from room import Room, new_code, rooms
 
 
+async def _safe_send(ws: WebSocket, text: str) -> None:
+    try:
+        await asyncio.wait_for(ws.send_text(text), timeout=0.15)
+    except Exception:
+        pass
+
+
 async def game_loop() -> None:
     last = time.perf_counter()
     while True:
         now = time.perf_counter()
         dt, last = now - last, now
+        sends = []
         for code in list(rooms):
             room = rooms[code]
 
@@ -45,10 +53,9 @@ async def game_loop() -> None:
                 continue
             base_state = room.build_base_state(now)
             for pid, ws in list(room.sockets.items()):
-                try:
-                    await ws.send_text(room.state_for_player(now, pid, base_state))
-                except Exception:
-                    pass
+                sends.append(_safe_send(ws, room.state_for_player(now, pid, base_state)))
+        if sends:
+            await asyncio.gather(*sends, return_exceptions=True)
         await asyncio.sleep(max(0.0, CONFIG.tick - (time.perf_counter() - now)))
 
 
@@ -141,6 +148,11 @@ async def ws_endpoint(ws: WebSocket):
             "stamina": CONFIG.stamina_max,
             "stun_until": 0.0,
             "boost_until": 0.0,
+            "chilled_until": 0.0,
+            "dash_until": 0.0,
+            "dash_cd": 0.0,
+            "throw_cd": 0.0,
+            "portal_cd": 0.0,
             "spectator": mid_round,
             "name": name,
             "color": f"hsl({random.randint(0, 359)},80%,55%)",
@@ -194,6 +206,18 @@ async def ws_endpoint(ws: WebSocket):
             if msg.get("start"):
                 if pid == room.host_id() and room.game["phase"] in ("lobby", "game_over"):
                     room.start_game(t_now)
+                continue
+
+            if msg.get("dash"):
+                ddx, ddy = float(msg.get("dx", 0)), float(msg.get("dy", 0))
+                if math.isfinite(ddx) and math.isfinite(ddy):
+                    room.trigger_dash(pid, ddx, ddy, t_now)
+                continue
+
+            if msg.get("throw"):
+                tx, ty = float(msg.get("tx", 0)), float(msg.get("ty", 0))
+                if math.isfinite(tx) and math.isfinite(ty):
+                    room.throw_snowball(pid, tx, ty, t_now)
                 continue
 
             dx, dy = float(msg.get("dx", 0)), float(msg.get("dy", 0))

@@ -19,6 +19,9 @@ let lastAckSeq = 0;
 
 const snaps = [];
 const pendingInputs = [];
+const smoothRemote = new Map();
+let prevSnapAt = 0;
+let ewmaJitter = 0;
 
 // Client-side predicted state for local player
 const pred = {
@@ -125,7 +128,7 @@ function resolveLocalCollisions(state) {
   state.y = Math.min(b.maxY - R, Math.max(b.minY + R, state.y));
 }
 
-function stepPhysics(state, dx, dy, sprint, dt, isHolder, hasBoost) {
+function stepPhysics(state, dx, dy, sprint, dt, isHolder, hasBoost, isChilled) {
   const onIce = isOnLakeLocal(state.x, state.y);
   const inDrift = inSnowdriftLocal(state.x, state.y);
 
@@ -135,6 +138,7 @@ function stepPhysics(state, dx, dy, sprint, dt, isHolder, hasBoost) {
   if (inDrift) speed *= PHYSICS.snowdriftSlow;
   if (onIce) speed *= PHYSICS.iceSpeedMult;
   if (hasBoost) speed *= PHYSICS.boostMult;
+  if (isChilled) speed *= PHYSICS.snowballSlowMult;
 
   const tvx = dx * speed;
   const tvy = dy * speed;
@@ -166,7 +170,7 @@ function reconcile(snap) {
     return;
   }
 
-  const [ackSeq, stamina, isSpec, , boosted, stunned] = meMeta;
+  const [ackSeq, stamina, isSpec, , boosted, stunned, , , chilled, dashing] = meMeta;
   lastAckSeq = ackSeq;
 
   // Drop inputs already processed by server
@@ -181,7 +185,8 @@ function reconcile(snap) {
     ph === "countdown" ||
     ph === "round_end" ||
     isSpec ||
-    stunned
+    stunned ||
+    dashing
   ) {
     pred.x = self[1];
     pred.y = self[2];
@@ -202,7 +207,7 @@ function reconcile(snap) {
   for (let i = 0; i < pendingInputs.length; i++) {
     const inp = pendingInputs[i];
     const canSprint = inp.sprint && !isHolder && stamina > 2;
-    stepPhysics(sim, inp.dx, inp.dy, canSprint, inp.dt, isHolder, Boolean(boosted));
+    stepPhysics(sim, inp.dx, inp.dy, canSprint, inp.dt, isHolder, Boolean(boosted), Boolean(chilled));
   }
 
   const dx = sim.x - pred.x;
@@ -263,18 +268,32 @@ function openSocket() {
       pred.ready = false;
       snaps.length = 0;
       pendingInputs.length = 0;
+      smoothRemote.clear();
+      prevSnapAt = 0;
+      ewmaJitter = 0;
       sessionStorage.setItem("room", room);
       handlers.onInit(m);
       return;
     }
+    const recvAt = performance.now();
+    if (prevSnapAt > 0) {
+      const gap = recvAt - prevSnapAt;
+      const excess = Math.max(0, Math.min(250, gap - 50));
+      ewmaJitter = ewmaJitter * 0.85 + excess * 0.15;
+    }
+    prevSnapAt = recvAt;
     const snap = {
-      t: performance.now(),
+      t: recvAt,
       p: m.p,
       g: m.g,
       s: m.s,
       h: m.h,
       b: m.b || null,
       k: m.k || null,
+      sh: m.sh || null,
+      sb: m.sb || null,
+      bg: m.bg || null,
+      ne: m.ne || null,
       ev: m.ev || null,
       me: m.me || null,
       sl: m.sl || null,
@@ -313,6 +332,7 @@ export function leaveRoom() {
   pred.ready = false;
   snaps.length = 0;
   pendingInputs.length = 0;
+  smoothRemote.clear();
   sessionStorage.removeItem("room");
   if (pingTimer) {
     clearInterval(pingTimer);
@@ -350,17 +370,29 @@ export function sendMove(dx, dz, sprint) {
   }
 }
 
+export function sendDash(dx, dz) {
+  if (ws.readyState === 1) {
+    ws.send(JSON.stringify({ dash: 1, dx: +dx.toFixed(2), dy: +dz.toFixed(2) }));
+  }
+}
+
+export function sendThrow(tx, tz) {
+  if (ws.readyState === 1) {
+    ws.send(JSON.stringify({ throw: 1, tx: +tx.toFixed(2), ty: +tz.toFixed(2) }));
+  }
+}
+
 export function stepLocalPrediction(dx, dz, sprint, dt) {
   const gs = latestSnapshot();
   if (!gs || !pred.ready || !gs.me) return;
   const ph = gs.s[0];
-  const [, stamina, isSpec, , boosted, stunned] = gs.me;
-  if (ph === "intro" || ph === "countdown" || ph === "round_end" || isSpec || stunned) {
+  const [, stamina, isSpec, , boosted, stunned, , , chilled, dashing] = gs.me;
+  if (ph === "intro" || ph === "countdown" || ph === "round_end" || isSpec || stunned || dashing) {
     return;
   }
   const isHolder = gs.g[2] === me;
   const canSprint = sprint && !isHolder && stamina > 2;
-  stepPhysics(pred, dx, dz, canSprint, dt, isHolder, Boolean(boosted));
+  stepPhysics(pred, dx, dz, canSprint, dt, isHolder, Boolean(boosted), Boolean(chilled));
   pendingInputs.push({ seq: inputSeq, dx, dy: dz, sprint: canSprint, dt });
   if (pendingInputs.length > 60) pendingInputs.shift();
 
@@ -370,9 +402,10 @@ export function stepLocalPrediction(dx, dz, sprint, dt) {
   pred.errY *= decay;
 }
 
-export function samplePlayers() {
+export function samplePlayers(dt = 0.016) {
   if (!snaps.length) return [];
-  const rt = performance.now() - INTERP_MS;
+  const delay = Math.min(250, Math.max(INTERP_MS, 110 + ewmaJitter * 2.0));
+  const rt = performance.now() - delay;
   let a = snaps[0];
   let b = snaps[0];
   for (let i = 0; i < snaps.length; i++) {
@@ -381,9 +414,24 @@ export function samplePlayers() {
       b = snaps[i + 1] || snaps[i];
     }
   }
-  const k = b.t === a.t ? 0 : Math.min(1, Math.max(0, (rt - a.t) / (b.t - a.t)));
+
+  let k = 0;
+  let extrap = false;
+  if (b.t > a.t) {
+    k = Math.min(1, Math.max(0, (rt - a.t) / (b.t - a.t)));
+  } else if (snaps.length >= 2 && rt > b.t) {
+    // Brief internet packet hiccup: extrapolate gently up to 160ms using latest velocity
+    a = snaps[snaps.length - 2];
+    b = snaps[snaps.length - 1];
+    const dtSnap = Math.max(16, b.t - a.t);
+    const over = Math.min(160, rt - b.t);
+    k = 1 + over / dtSnap;
+    extrap = true;
+  }
+
   const prev = new Map(a.p.map((r) => [r[0], r]));
-  return b.p.map(([id, x, y, n, c, flags]) => {
+  const seenRemote = new Set();
+  const res = b.p.map(([id, x, y, n, c, flags]) => {
     if (id === me && pred.ready) {
       return {
         id,
@@ -394,16 +442,37 @@ export function samplePlayers() {
         z: pred.y + pred.errY,
       };
     }
+    seenRemote.add(id);
     const q = prev.get(id);
+    let tx = q ? q[1] + (x - q[1]) * k : x;
+    let tz = q ? q[2] + (y - q[2]) * k : y;
+    if (extrap && q && Math.hypot(x - q[1], y - q[2]) > 180) {
+      // Never extrapolate across a portal warp or round respawn
+      tx = x;
+      tz = y;
+    }
+    let sm = smoothRemote.get(id);
+    if (!sm || Math.hypot(tx - sm.x, tz - sm.z) > 180) {
+      sm = { x: tx, z: tz };
+      smoothRemote.set(id, sm);
+    } else {
+      const alpha = Math.min(1, dt * 18);
+      sm.x += (tx - sm.x) * alpha;
+      sm.z += (tz - sm.z) * alpha;
+    }
     return {
       id,
       name: n,
       color: c,
       flags: flags || 0,
-      x: q ? q[1] + (x - q[1]) * k : x,
-      z: q ? q[2] + (y - q[2]) * k : y,
+      x: sm.x,
+      z: sm.z,
     };
   });
+  for (const id of smoothRemote.keys()) {
+    if (!seenRemote.has(id)) smoothRemote.delete(id);
+  }
+  return res;
 }
 
 export function latestSnapshot() {

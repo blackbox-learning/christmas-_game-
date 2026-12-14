@@ -250,6 +250,81 @@ export function playBoost() {
   osc.stop(now + 0.30);
 }
 
+export function playDash() {
+  if (!ctx || !masterGain || ctx.state !== "running") return;
+  ensureNoiseBuffer();
+  const now = ctx.currentTime;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  const filt = ctx.createBiquadFilter();
+  filt.type = "bandpass";
+  filt.frequency.setValueAtTime(900, now);
+  filt.frequency.exponentialRampToValueAtTime(320, now + 0.22);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.exponentialRampToValueAtTime(0.16, now + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+  src.connect(filt);
+  filt.connect(g);
+  g.connect(masterGain);
+  src.start(now, 0, 0.25);
+}
+
+export function playSnowballThrow() {
+  if (!ctx || !masterGain || ctx.state !== "running") return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(420, now);
+  osc.frequency.exponentialRampToValueAtTime(160, now + 0.14);
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.exponentialRampToValueAtTime(0.10, now + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
+  osc.connect(g);
+  g.connect(masterGain);
+  osc.start(now);
+  osc.stop(now + 0.16);
+}
+
+export function playSnowballHit() {
+  if (!ctx || !masterGain || ctx.state !== "running") return;
+  ensureNoiseBuffer();
+  const now = ctx.currentTime;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  const filt = ctx.createBiquadFilter();
+  filt.type = "lowpass";
+  filt.frequency.value = 1100;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.exponentialRampToValueAtTime(0.16, now + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+  src.connect(filt);
+  filt.connect(g);
+  g.connect(masterGain);
+  src.start(now, 0, 0.17);
+}
+
+export function playNightEvent() {
+  if (!ctx || !masterGain || ctx.state !== "running") return;
+  const now = ctx.currentTime;
+  [196, 233.08, 146.83].forEach((f, idx) => {
+    const t = now + idx * 0.18;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(0.14, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+    osc.connect(g);
+    g.connect(masterGain);
+    osc.start(t);
+    osc.stop(t + 0.68);
+  });
+}
+
 export function playKrampusRoar() {
   if (!ctx || !masterGain || ctx.state !== "running") return;
   const now = ctx.currentTime;

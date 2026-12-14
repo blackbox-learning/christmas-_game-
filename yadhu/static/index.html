@@ -13,7 +13,11 @@
   #hud { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); color: #fff;
          font-size: 19px; font-weight: 600; text-shadow: 0 2px 6px #000; pointer-events: none;
          white-space: pre-line; text-align: center; z-index: 3; }
-  #feed { position: fixed; top: 72px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column;
+  #nightBanner { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); display: none;
+                 background: rgba(90,14,24,.85); border: 1px solid rgba(255,140,120,.55);
+                 color: #ffe3b8; font-size: 15px; font-weight: 700; padding: 5px 14px; border-radius: 999px;
+                 pointer-events: none; z-index: 4; text-shadow: 0 1px 4px #000; }
+  #feed { position: fixed; top: 88px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column;
           align-items: center; gap: 4px; pointer-events: none; z-index: 3; }
   .feedLine { background: rgba(10,18,30,.72); border: 1px solid rgba(255,255,255,.15); padding: 4px 12px;
               border-radius: 999px; font-size: 14px; color: #f6e7c1; text-shadow: 0 1px 3px #000; }
@@ -125,14 +129,13 @@
     <div id="homeMsg"></div>
     <button class="link" id="howBtn">How to play</button>
     <div id="how">
-      Watch Santa drop the <b>Cursed Gift</b> into the midnight valley, then hunt inside the crimson aurora zone!<br>
-      Hold it for points (+1 every 10s, +10 at round end) — <b>but Krampus stalks whoever carries it!</b><br>
-      Use <b>Frozen Lake</b> momentum, dodge slow <b>Snowdrifts</b>, warm up by <b>Bonfires</b>, and grab <b>Frost Boosts</b>.<br><br>
-      <b>W A S D</b> move · <b>Shift</b> sprint · <b>Mouse</b> look · <b>Q / E</b> turn · <b>Enter</b> start · <b>Esc</b> mouse/settings
+      Watch Santa drop the <b>Cursed Gift</b>, hunt inside the aurora zone, then <b>extract at the glowing Shrine</b> (+12 pts) before Krampus catches you!<br>
+      Use <b>Snow Portals</b> to warp across the valley, <b>Space</b> to Snow-Dash, and <b>Click / F</b> to pelt rivals or freeze Krampus with Snowballs!<br><br>
+      <b>W A S D</b> move · <b>Shift</b> sprint · <b>Space</b> dash · <b>Click / F</b> snowball · <b>Mouse</b> look · <b>Enter</b> start · <b>Esc</b> mouse/settings
     </div>
   </div>
 
-  <div id="hint">Click to play<br><small>WASD move · Shift sprint · Mouse look · Esc unlocks mouse</small></div>
+  <div id="hint">Click to play<br><small>WASD move · Shift sprint · Space dash · Click/F snowball · Esc unlocks mouse</small></div>
   <div id="vignette"></div>
   <div id="flashOverlay"></div>
 
@@ -145,6 +148,7 @@
   <div id="specBanner">SPECTATING — Joining next round · Press Tab to switch view</div>
 
   <div id="hud"></div>
+  <div id="nightBanner"></div>
   <div id="feed"></div>
   <div id="center"></div>
   <div id="board"></div>
@@ -152,7 +156,7 @@
   <div id="staminaWrap">
     <div id="statusChips"></div>
     <div id="staminaBar"><div id="staminaFill"></div></div>
-    <div id="staminaLabel">Shift: Sprint</div>
+    <div id="staminaLabel">Shift: Sprint · Space: Dash · Click/F: Snowball</div>
   </div>
 
   <!-- Lobby Panel -->
@@ -225,6 +229,6 @@
 
   <canvas id="minimap" width="210" height="140"></canvas>
   <div id="perfStats"></div>
-  <script type="module" src="/static/js/main.js?v=5"></script>
+  <script type="module" src="/static/js/main.js?v=7"></script>
 </body>
 </html>

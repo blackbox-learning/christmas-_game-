@@ -6,7 +6,7 @@ export const CAMERA_DIST = 14;
 
 // Physics constants mirroring server config.py for local client-side prediction
 export const PHYSICS = {
-  speed: 190,
+  speed: 215,
   playerRadius: 10,
   sprintMult: 1.38,
   holderSlow: 0.9,
@@ -14,6 +14,7 @@ export const PHYSICS = {
   iceSpeedMult: 1.12,
   iceAccel: 3.2,
   boostMult: 1.32,
+  snowballSlowMult: 0.52,
 };
 
 export const QUALITY_PRESETS = {
