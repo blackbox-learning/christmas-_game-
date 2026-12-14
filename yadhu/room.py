@@ -87,12 +87,12 @@ class Room:
 
     def _build_sleigh_path(self) -> dict:
         gx, gy = self.gift["x"], self.gift["y"]
-        sx = self.game_map.spawn_center_x - 520.0
-        sy = self.game_map.spawn_center_y + random.uniform(-200.0, 200.0)
-        ox = gx + random.uniform(-170.0, 170.0)
-        oy = gy + random.uniform(-170.0, 170.0)
-        ex = ox + (ox - sx) * 0.68
-        ey = oy + (oy - sy) * 0.68
+        sx = self.game_map.spawn_center_x - 340.0
+        sy = self.game_map.spawn_center_y + random.uniform(-140.0, 140.0)
+        ox = gx + random.uniform(-180.0, 180.0)
+        oy = gy + random.uniform(-180.0, 180.0)
+        ex = ox + (ox - sx) * 0.55
+        ey = oy + (oy - sy) * 0.55
         return {
             "sx": round(sx),
             "sy": round(sy),

@@ -79,8 +79,8 @@ class GameConfig:
     krampus_radius: float = 14.0
 
     # Search zone, sleigh intro & holder pulse
-    intro_s: float = 9.0
-    sleigh_drop_t: float = 5.6
+    intro_s: float = 10.0
+    sleigh_drop_t: float = 6.2
     zone_radii: tuple[int, ...] = (720, 480, 300, 160, 0)
     zone_step_s: float = 20.0
     gift_reveal_dist: float = 620.0

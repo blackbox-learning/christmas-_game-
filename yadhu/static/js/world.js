@@ -14,7 +14,7 @@ const FOG_COLOR = 0x162231;
 scene.background = new THREE.Color(FOG_COLOR);
 scene.fog = new THREE.FogExp2(FOG_COLOR, QUALITY_PRESETS.medium.fogDensity);
 
-export const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 950);
+export const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 1200);
 
 // Horror midnight dusk lighting: cold hemisphere + moonlight + player flashlight
 const hemiLight = new THREE.HemisphereLight(0x5b7ea8, 0x121923, 0.56);
@@ -68,7 +68,7 @@ const skyMat = new THREE.ShaderMaterial({
     }
   `,
 });
-const skyDome = new THREE.Mesh(new THREE.SphereGeometry(840, 24, 16), skyMat);
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(1050, 24, 16), skyMat);
 scene.add(skyDome);
 
 addEventListener("resize", () => {
@@ -914,7 +914,9 @@ export async function buildWorld() {
   buildHazardsAndPickups(map);
   initSnowParticles();
   ensureDynamicPools();
-  sleighController = createSantaSleigh(scene, snowSystem.material.map);
+  sleighController = createSantaSleigh(scene, snowSystem.material.map, () => {
+    triggerScreenShake(0.35, 0.25);
+  });
   krampusController = createKrampus(scene);
   applyQuality(currentQuality);
 }

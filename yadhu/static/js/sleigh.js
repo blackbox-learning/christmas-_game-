@@ -3,10 +3,10 @@ import { SCALE } from "./config.js";
 
 function makeReindeer(isLead) {
   const g = new THREE.Group();
-  const furMat = new THREE.MeshLambertMaterial({ color: 0x7c5338 });
-  const bellyMat = new THREE.MeshLambertMaterial({ color: 0xa67c5b });
-  const antlerMat = new THREE.MeshLambertMaterial({ color: 0xd7c4a3 });
-  const hoofMat = new THREE.MeshLambertMaterial({ color: 0x261d17 });
+  const furMat = new THREE.MeshLambertMaterial({ color: 0x9b6846, emissive: 0x2b170a, fog: false });
+  const bellyMat = new THREE.MeshLambertMaterial({ color: 0xc4956c, emissive: 0x2a1a0e, fog: false });
+  const antlerMat = new THREE.MeshLambertMaterial({ color: 0xe8d7b7, emissive: 0x453a24, fog: false });
+  const hoofMat = new THREE.MeshLambertMaterial({ color: 0x261d17, fog: false });
 
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.9, 2.0), furMat);
   body.position.y = 1.25;
@@ -21,10 +21,10 @@ function makeReindeer(isLead) {
   head.position.set(0, 2.38, 1.22);
 
   const noseMat = isLead
-    ? new THREE.MeshLambertMaterial({ color: 0xff2b2b, emissive: 0xff2211, emissiveIntensity: 1.5 })
+    ? new THREE.MeshBasicMaterial({ color: 0xff3b30, fog: false })
     : hoofMat;
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.13, 6, 6), noseMat);
-  nose.position.set(0, 2.36, 1.70);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(isLead ? 0.22 : 0.13, 8, 6), noseMat);
+  nose.position.set(0, 2.36, 1.72);
 
   const antlerL = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.85, 0.12), antlerMat);
   antlerL.position.set(-0.22, 2.95, 1.08);
@@ -55,18 +55,18 @@ function makeReindeer(isLead) {
   return { group: g, legs };
 }
 
-export function createSantaSleigh(scene, snowTexture) {
+export function createSantaSleigh(scene, snowTexture, onDropCallback) {
   const root = new THREE.Group();
   root.visible = false;
 
-  const redMat = new THREE.MeshLambertMaterial({ color: 0xb81d2a, emissive: 0x330509 });
-  const goldMat = new THREE.MeshLambertMaterial({ color: 0xf4c44e, emissive: 0x553b08 });
-  const woodMat = new THREE.MeshLambertMaterial({ color: 0x523421 });
-  const whiteMat = new THREE.MeshLambertMaterial({ color: 0xf2f6fa });
-  const skinMat = new THREE.MeshLambertMaterial({ color: 0xf2c29d });
-  const sackMat = new THREE.MeshLambertMaterial({ color: 0x8a5b32 });
+  const redMat = new THREE.MeshLambertMaterial({ color: 0xd92638, emissive: 0x6b0b15, fog: false });
+  const goldMat = new THREE.MeshBasicMaterial({ color: 0xffd557, fog: false });
+  const woodMat = new THREE.MeshLambertMaterial({ color: 0x72492e, emissive: 0x24150a, fog: false });
+  const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf7fbff, fog: false });
+  const skinMat = new THREE.MeshLambertMaterial({ color: 0xf7caa5, emissive: 0x452d1d, fog: false });
+  const sackMat = new THREE.MeshLambertMaterial({ color: 0xa66f3d, emissive: 0x2e1c0b, fog: false });
 
-  // Sleigh cart & curved runners
+  // Sleigh cart & glowing golden runners
   const sleigh = new THREE.Group();
   const base = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.55, 4.4), woodMat);
   base.position.y = 0.7;
@@ -80,16 +80,15 @@ export function createSantaSleigh(scene, snowTexture) {
   front.position.set(0, 1.28, 2.05);
   front.rotation.x = 0.25;
 
-  const runnerL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 5.4), goldMat);
+  const runnerL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 5.6), goldMat);
   runnerL.position.set(-1.25, 0.15, 0.2);
   const runnerR = runnerL.clone();
   runnerR.position.x = 1.25;
 
-  // Gift sack in the back
   const sack = new THREE.Mesh(new THREE.DodecahedronGeometry(1.05, 1), sackMat);
   sack.position.set(0, 1.85, -1.1);
 
-  // Santa Claus
+  // Santa Claus with waving arm
   const santaTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.85, 1.4, 8), redMat);
   santaTorso.position.set(0, 1.85, 0.45);
   const santaHead = new THREE.Mesh(new THREE.SphereGeometry(0.46, 8, 8), skinMat);
@@ -100,12 +99,18 @@ export function createSantaSleigh(scene, snowTexture) {
   const hat = new THREE.Mesh(new THREE.ConeGeometry(0.48, 0.95, 8), redMat);
   hat.position.set(0, 3.45, 0.35);
   hat.rotation.x = -0.25;
-  const hatPom = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 6), whiteMat);
+  const hatPom = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), whiteMat);
   hatPom.position.set(0, 3.88, 0.18);
+
+  const waveArm = new THREE.Group();
+  waveArm.position.set(0.75, 2.25, 0.45);
+  const armMesh = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.95, 0.30), redMat);
+  armMesh.position.y = 0.45;
+  waveArm.add(armMesh);
 
   sleigh.add(
     base, sideL, sideR, back, front, runnerL, runnerR, sack,
-    santaTorso, santaHead, beard, hat, hatPom
+    santaTorso, santaHead, beard, hat, hatPom, waveArm
   );
   root.add(sleigh);
 
@@ -124,23 +129,46 @@ export function createSantaSleigh(scene, snowTexture) {
     reindeer.push(rd);
   }
 
-  // Reins connecting sleigh to reindeer
-  const reinMat = new THREE.MeshBasicMaterial({ color: 0xd8b46a });
-  const reinL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 7.6), reinMat);
+  const reinMat = new THREE.MeshBasicMaterial({ color: 0xffd578, fog: false });
+  const reinL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 7.6), reinMat);
   reinL.position.set(-0.95, 1.65, 5.5);
   const reinR = reinL.clone();
   reinR.position.x = 0.95;
   root.add(reinL, reinR);
 
-  // Scale sleigh up slightly so it's readable high in the sky
-  root.scale.setScalar(1.35);
-  scene.add(root);
-
-  // Falling gift light dropped from sleigh into the distance
-  const dropLight = new THREE.Sprite(
+  // Warm lantern glow around sleigh so it stands out starkly in the night sky
+  const sleighHalo = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: snowTexture,
-      color: 0xffe27a,
+      color: 0xffd566,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    })
+  );
+  sleighHalo.position.set(0, 2.0, 2.5);
+  sleighHalo.scale.set(16, 10, 1);
+  root.add(sleighHalo);
+
+  root.scale.setScalar(1.95);
+  scene.add(root);
+
+  // Dramatic falling gift box + glowing comet flare when dropped
+  const fallingGift = new THREE.Group();
+  const fgBox = new THREE.Mesh(
+    new THREE.BoxGeometry(2.4, 2.4, 2.4),
+    new THREE.MeshBasicMaterial({ color: 0xffd54f, fog: false })
+  );
+  const fgRib = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 2.6, 0.45),
+    new THREE.MeshBasicMaterial({ color: 0xe62e3d, fog: false })
+  );
+  const dropFlare = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: snowTexture,
+      color: 0xffe47a,
       transparent: true,
       opacity: 0.95,
       blending: THREE.AdditiveBlending,
@@ -148,12 +176,42 @@ export function createSantaSleigh(scene, snowTexture) {
       fog: false,
     })
   );
-  dropLight.scale.set(4.5, 4.5, 1);
-  dropLight.visible = false;
-  scene.add(dropLight);
+  dropFlare.scale.set(14, 14, 1);
+  const dropBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.3, 2.4, 34, 12, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0xffe066,
+      transparent: true,
+      opacity: 0.48,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    })
+  );
+  dropBeam.position.y = 16;
+  fallingGift.add(fgBox, fgRib, dropFlare, dropBeam);
+  fallingGift.visible = false;
+  scene.add(fallingGift);
 
-  // Sparkle trail behind the sleigh
-  const TRAIL_N = 80;
+  // Landing shockwave flash in the distance
+  const impactRingMat = new THREE.MeshBasicMaterial({
+    color: 0xffdd66,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+  });
+  const impactRing = new THREE.Mesh(new THREE.RingGeometry(0.6, 1.0, 32), impactRingMat);
+  impactRing.rotation.x = -Math.PI / 2;
+  impactRing.position.y = 0.2;
+  impactRing.visible = false;
+  scene.add(impactRing);
+
+  // Bright golden-red sparkle trail behind the sleigh
+  const TRAIL_N = 140;
   const trailPos = new Float32Array(TRAIL_N * 3);
   const trailLife = new Float32Array(TRAIL_N);
   for (let i = 0; i < TRAIL_N; i++) trailPos[i * 3 + 1] = -99;
@@ -163,10 +221,10 @@ export function createSantaSleigh(scene, snowTexture) {
     trailGeo,
     new THREE.PointsMaterial({
       map: snowTexture,
-      color: 0xffdf78,
-      size: 1.4,
+      color: 0xffe382,
+      size: 2.3,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.92,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       fog: false,
@@ -180,6 +238,7 @@ export function createSantaSleigh(scene, snowTexture) {
   let syncServerT = 0;
   let syncLocalMs = 0;
   let lastRoundKey = "";
+  let firedDrop = false;
 
   function evalPos(sl, t) {
     const [sx, sy, ox, oy, ex, ey, , dropT, dur] = sl;
@@ -187,13 +246,15 @@ export function createSantaSleigh(scene, snowTexture) {
       const u = Math.max(0, Math.min(1, t / dropT));
       const x = (sx + (ox - sx) * u) * SCALE;
       const z = (sy + (oy - sy) * u) * SCALE;
-      const y = 26 + Math.sin(u * Math.PI * 0.5) * 18 + u * 8;
+      // Low dramatic pass overhead (y=19..34) so players see Santa clearly above West Gate
+      const y = 18 + Math.sin(u * Math.PI * 0.65) * 14 + u * 6;
       return { x, y, z };
     }
     const u = Math.max(0, Math.min(1, (t - dropT) / Math.max(0.1, dur - dropT)));
     const x = (ox + (ex - ox) * u) * SCALE;
     const z = (oy + (ey - oy) * u) * SCALE;
-    const y = 52 + u * 28;
+    const endYBefore = 18 + Math.sin(Math.PI * 0.65) * 14 + 6;
+    const y = endYBefore + u * 30;
     return { x, y, z };
   }
 
@@ -201,9 +262,11 @@ export function createSantaSleigh(scene, snowTexture) {
     update(phase, round, sl, dt) {
       if (phase !== "intro" || !sl) {
         root.visible = false;
-        dropLight.visible = false;
+        fallingGift.visible = false;
+        impactRing.visible = false;
         trailPoints.visible = false;
         lastRoundKey = "";
+        firedDrop = false;
         return;
       }
 
@@ -216,6 +279,7 @@ export function createSantaSleigh(scene, snowTexture) {
         syncServerT = serverElapsed;
         syncLocalMs = performance.now();
         lastRoundKey = key;
+        if (serverElapsed < dropT) firedDrop = false;
       }
 
       const t = Math.min(dur, syncServerT + (performance.now() - syncLocalMs) / 1000);
@@ -225,9 +289,9 @@ export function createSantaSleigh(scene, snowTexture) {
       root.visible = true;
       root.position.set(pos.x, pos.y, pos.z);
       root.lookAt(ahead.x, ahead.y, ahead.z);
+      waveArm.rotation.z = -0.35 + Math.sin(t * 7) * 0.45;
 
-      // Gallop reindeer legs
-      const gallop = t * 11;
+      const gallop = t * 12;
       reindeer.forEach((rd, idx) => {
         const phaseOff = idx * 0.7;
         rd.legs[0].rotation.x = Math.sin(gallop + phaseOff) * 0.65;
@@ -237,14 +301,14 @@ export function createSantaSleigh(scene, snowTexture) {
       });
 
       // Emit sleigh sparkle trail
-      emitAcc += dt * 45;
+      emitAcc += dt * 55;
       while (emitAcc >= 1) {
         emitAcc -= 1;
         const i3 = trailIdx * 3;
-        trailPos[i3] = pos.x + (Math.random() - 0.5) * 2.5;
-        trailPos[i3 + 1] = pos.y + (Math.random() - 0.5) * 1.4;
-        trailPos[i3 + 2] = pos.z + (Math.random() - 0.5) * 2.5;
-        trailLife[trailIdx] = 1.4;
+        trailPos[i3] = pos.x + (Math.random() - 0.5) * 3.5;
+        trailPos[i3 + 1] = pos.y + (Math.random() - 0.5) * 2.0;
+        trailPos[i3 + 2] = pos.z + (Math.random() - 0.5) * 3.5;
+        trailLife[trailIdx] = 2.4;
         trailIdx = (trailIdx + 1) % TRAIL_N;
       }
       for (let i = 0; i < TRAIL_N; i++) {
@@ -256,21 +320,39 @@ export function createSantaSleigh(scene, snowTexture) {
       trailPoints.visible = true;
       trailGeo.attributes.position.needsUpdate = true;
 
-      // Falling gift light after dropT
-      if (t >= dropT && t <= dropT + 2.1) {
-        const dtDrop = (t - dropT) / 2.1;
+      // Dramatic falling gift comet + landing flash
+      if (t >= dropT) {
+        if (!firedDrop) {
+          firedDrop = true;
+          if (onDropCallback) onDropCallback();
+        }
+        const fallElapsed = t - dropT;
         const dropOrigin = evalPos(sl, dropT);
-        dropLight.visible = true;
-        dropLight.position.set(
-          dropOrigin.x,
-          dropOrigin.y * (1 - dtDrop * 0.85),
-          dropOrigin.z
-        );
-        const fade = Math.max(0, 1 - dtDrop);
-        dropLight.material.opacity = fade;
-        dropLight.scale.setScalar(3.5 + fade * 2.5);
+        if (fallElapsed <= 2.4) {
+          const u = fallElapsed / 2.4;
+          const easeY = dropOrigin.y * (1 - u * u) + 1.5;
+          fallingGift.visible = true;
+          fallingGift.position.set(dropOrigin.x, easeY, dropOrigin.z);
+          fgBox.rotation.y = t * 4;
+          fgRib.rotation.y = t * 4;
+          dropFlare.scale.setScalar(10 + Math.sin(t * 14) * 2);
+          impactRing.visible = false;
+        } else {
+          fallingGift.visible = false;
+          const ringAge = fallElapsed - 2.4;
+          if (ringAge <= 1.6) {
+            const ru = ringAge / 1.6;
+            impactRing.visible = true;
+            impactRing.position.set(dropOrigin.x, 0.25, dropOrigin.z);
+            impactRing.scale.setScalar(3 + ru * 42);
+            impactRingMat.opacity = (1 - ru) * 0.9;
+          } else {
+            impactRing.visible = false;
+          }
+        }
       } else {
-        dropLight.visible = false;
+        fallingGift.visible = false;
+        impactRing.visible = false;
       }
     },
   };
