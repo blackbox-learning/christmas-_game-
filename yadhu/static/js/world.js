@@ -298,7 +298,7 @@ function buildGroundAndMountains(map) {
     scene.add(rim, lake);
   }
 
-  // Merged two-tier snow-capped mountain ring strictly outside playable bounds
+  // Merged two-tier snow-capped mountain ring forming the valley border right at bounds
   const mtnGeos = [];
   const cRock = new THREE.Color(0x273547);
   const cSnow = new THREE.Color(0xb6cbe0);
@@ -307,18 +307,18 @@ function buildGroundAndMountains(map) {
   const centerX = (bMinX + bMaxX) / 2;
   const centerZ = (bMinZ + bMaxZ) / 2;
   const rings = [
-    { count: 48, extraPad: 22, minH: 52, varH: 34, minRad: 44, varRad: 18 },
-    { count: 38, extraPad: 90, minH: 105, varH: 55, minRad: 76, varRad: 28 },
+    { count: 72, extraPad: -2, minH: 56, varH: 36, minRad: 34, varRad: 14 },
+    { count: 44, extraPad: 58, minH: 110, varH: 58, minRad: 76, varRad: 28 },
   ];
   for (const ring of rings) {
     for (let i = 0; i < ring.count; i++) {
-      const t = (i / ring.count) * Math.PI * 2 + (ring.minH > 60 ? 0.08 : 0);
+      const t = (i / ring.count) * Math.PI * 2 + (ring.minH > 80 ? 0.08 : 0);
       const mh = ring.minH + ((i * 17) % 5) * (ring.varH / 4);
       const mr = ring.minRad + ((i * 11) % 4) * (ring.varRad / 3);
       const dirX = Math.cos(t);
       const dirZ = Math.sin(t);
       const rectDist = 1 / Math.max(Math.abs(dirX) / halfW, Math.abs(dirZ) / halfH);
-      const pad = mr + ring.extraPad + (i % 3) * 14;
+      const pad = mr + ring.extraPad + (ring.minH > 80 ? (i % 3) * 14 : (i % 2) * 3);
       const px = centerX + dirX * (rectDist + pad);
       const pz = centerZ + dirZ * (rectDist + pad);
       const cone = new THREE.ConeGeometry(mr, mh, 6).toNonIndexed();
@@ -566,28 +566,12 @@ function buildInstancedProps(map) {
   const W = map.width * SCALE;
   const H = map.height * SCALE;
 
-  // Gather interior + dense forest wall along playable bounds
-  const bMinX = (map.bounds ? map.bounds.minX : 160) * SCALE;
-  const bMaxX = (map.bounds ? map.bounds.maxX : map.width - 160) * SCALE;
-  const bMinZ = (map.bounds ? map.bounds.minY : 160) * SCALE;
-  const bMaxZ = (map.bounds ? map.bounds.maxY : map.height - 160) * SCALE;
+  // Gather interior pines (mountains form the outer valley boundary)
   const allTrees = (map.trees || []).map((t) => ({
     x: t.x * SCALE,
     z: t.y * SCALE,
     r: t.r * SCALE,
   }));
-  for (let x = bMinX - 4; x <= bMaxX + 4; x += 9) {
-    allTrees.push({ x, z: bMinZ - 3.5 - (x % 4), r: 2.8 });
-    allTrees.push({ x: x + 3, z: bMaxZ + 3.5 + (x % 4), r: 2.8 });
-    allTrees.push({ x: x + 4, z: bMinZ - 11 - (x % 5), r: 3.1 });
-    allTrees.push({ x: x + 1, z: bMaxZ + 11 + (x % 5), r: 3.1 });
-  }
-  for (let z = bMinZ; z <= bMaxZ; z += 9) {
-    allTrees.push({ x: bMinX - 3.5 - (z % 4), z, r: 2.8 });
-    allTrees.push({ x: bMaxX + 3.5 + (z % 4), z: z + 3, r: 2.8 });
-    allTrees.push({ x: bMinX - 11 - (z % 5), z: z + 4, r: 3.1 });
-    allTrees.push({ x: bMaxX + 11 + (z % 5), z: z + 1, r: 3.1 });
-  }
 
   // Partition across 3 snow-dusted pine variants
   const buckets = [[], [], []];
@@ -1225,18 +1209,22 @@ export function updateCamera(mine, yaw, pitch, dt = 0.016) {
   const ty = 2.2;
   const tz = mine.group.position.z;
 
-  const dirX = Math.sin(yaw) * Math.cos(pitch);
-  const dirY = Math.sin(pitch);
-  const dirZ = Math.cos(yaw) * Math.cos(pitch);
+  const lookUp = Math.max(0, -pitch);
+  const camPitch = Math.max(-0.12, pitch);
+  const desiredDist = CAMERA_DIST - lookUp * 4.5;
 
-  let targetDist = CAMERA_DIST;
+  const dirX = Math.sin(yaw) * Math.cos(camPitch);
+  const dirY = Math.sin(camPitch);
+  const dirZ = Math.cos(yaw) * Math.cos(camPitch);
+
+  let targetDist = desiredDist;
   for (let i = 0; i < cameraColliders.length; i++) {
     const hit = rayHitBox(tx, ty, tz, dirX, dirY, dirZ, cameraColliders[i], targetDist);
     if (hit < targetDist) {
       targetDist = hit;
     }
   }
-  const clampedDist = Math.max(2.2, targetDist - (targetDist < CAMERA_DIST ? 0.85 : 0));
+  const clampedDist = Math.max(2.2, targetDist - (targetDist < desiredDist ? 0.85 : 0));
 
   // Snap inward immediately to avoid clipping; ease smoothly back out
   if (clampedDist < currentCamDist) {
@@ -1245,12 +1233,13 @@ export function updateCamera(mine, yaw, pitch, dt = 0.016) {
     currentCamDist += (clampedDist - currentCamDist) * Math.min(1, dt * 8);
   }
 
+  const lookY = ty + lookUp * 15.0;
   camera.position.set(
     tx + dirX * currentCamDist,
-    Math.max(0.75, ty + dirY * currentCamDist),
+    Math.max(0.85, ty + dirY * currentCamDist),
     tz + dirZ * currentCamDist
   );
-  camera.lookAt(tx, ty, tz);
+  camera.lookAt(tx, lookY, tz);
 }
 
 export function renderScene() {
