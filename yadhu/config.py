@@ -1,4 +1,4 @@
-"""Central configuration block for Gift Chase (Krampus Night) server."""
+"""Central configuration block for Gift Chase (multi-mode) server."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,7 +10,9 @@ MAP_DATA_PATH = STATIC_DIR / "map.json"
 
 @dataclass(frozen=True)
 class GameConfig:
-    """Tunable gameplay, hazard, Krampus AI, shrine, portal, and server parameters."""
+    """Tunable gameplay, mode, hazard, NPC AI, shrine, portal, and server parameters."""
+
+    valid_modes: tuple[str, ...] = ("krampus", "team", "chaos")
 
     # Movement & simulation (tuned for 8000x5400 map: ~35s crossing)
     speed: float = 215.0            # base map units per second
@@ -34,10 +36,17 @@ class GameConfig:
     snowball_radius: float = 16.0
     snowball_ttl_s: float = 0.95
     snowball_cooldown_s: float = 2.4
+    chaos_snowball_cd_s: float = 1.0
     snowball_slow_mult: float = 0.45
     snowball_slow_dur_s: float = 1.8
     snowball_holder_pts: int = 1
-    snowball_krampus_stun_s: float = 1.6
+    snowball_npc_stun_s: float = 1.6
+    slip_dur_s: float = 1.4
+
+    # Fruitcake Chaos hot-potato bomb
+    chaos_bomb_fuse_s: float = 14.0
+    chaos_bomb_blast_r: float = 260.0
+    chaos_hold_bonus_s: float = 4.0
 
     # Bonus presents (risk/reward side objectives)
     bonus_gift_count: int = 3
@@ -63,34 +72,34 @@ class GameConfig:
     ice_speed_mult: float = 1.12
     ice_accel: float = 3.2
     bonfire_regen_mult: float = 2.2
-    bonfire_krampus_slow: float = 0.65
+    bonfire_npc_slow: float = 0.65
     boost_mult: float = 1.32
     boost_dur_s: float = 3.5
     boost_respawn_s: float = 20.0
     boost_pick_r: float = 32.0
 
-    # Gift / Cursed Relic & steal rules
+    # Gift & steal rules
     pick_radius: float = 32.0
     steal_radius: float = 28.0
     protect_s: float = 2.0
     holder_slow: float = 0.9
 
-    # Krampus stalker AI
-    krampus_base_speed: float = 165.0
-    krampus_max_speed: float = 208.0
-    krampus_surge_speed: float = 240.0
-    krampus_surge_interval_s: float = 16.0
-    krampus_surge_dur_s: float = 3.5
-    krampus_catch_r: float = 34.0
-    krampus_stun_s: float = 1.8
-    krampus_swipe_stun_s: float = 1.2
-    krampus_pause_s: float = 2.2
-    krampus_penalty_pts: int = 2
-    krampus_radius: float = 14.0
+    # Krampus / Frosty NPC AI
+    npc_base_speed: float = 165.0
+    npc_max_speed: float = 208.0
+    npc_surge_speed: float = 240.0
+    npc_surge_interval_s: float = 16.0
+    npc_surge_dur_s: float = 3.5
+    npc_catch_r: float = 34.0
+    npc_stun_s: float = 1.8
+    npc_swipe_stun_s: float = 1.2
+    npc_pause_s: float = 2.2
+    npc_penalty_pts: int = 2
+    npc_radius: float = 14.0
 
     # Search zone, sleigh intro & holder pulse
     intro_s: float = 10.0
-    sleigh_drop_t: float = 6.2
+    sleigh_drop_t: float = 5.2
     zone_radii: tuple[int, ...] = (720, 480, 300, 160, 0)
     zone_step_s: float = 16.0
     gift_reveal_dist: float = 620.0

@@ -105,7 +105,8 @@ async def ws_endpoint(ws: WebSocket):
 
     if qp.get("create"):
         code = new_code()
-        rooms[code] = Room(code, GAME_MAP, CONFIG)
+        mode = qp.get("mode", "krampus").strip().lower()
+        rooms[code] = Room(code, GAME_MAP, CONFIG, mode=mode)
     else:
         code = qp.get("room", "").strip().upper()[:8]
     room = rooms.get(code)
@@ -136,6 +137,12 @@ async def ws_endpoint(ws: WebSocket):
         name = name or f"P{pid}"
         x, y = GAME_MAP.spawn_point()
         mid_round = room.game["phase"] in ("intro", "countdown", "playing")
+        team = room.assign_team()
+        color = (
+            "hsl(352,82%,54%)" if team == 1
+            else "hsl(142,72%,44%)" if team == 2
+            else f"hsl({random.randint(0, 359)},80%,55%)"
+        )
         room.players[pid] = {
             "x": x,
             "y": y,
@@ -149,13 +156,15 @@ async def ws_endpoint(ws: WebSocket):
             "stun_until": 0.0,
             "boost_until": 0.0,
             "chilled_until": 0.0,
+            "slip_until": 0.0,
             "dash_until": 0.0,
             "dash_cd": 0.0,
             "throw_cd": 0.0,
             "portal_cd": 0.0,
             "spectator": mid_round,
+            "team": team,
             "name": name,
-            "color": f"hsl({random.randint(0, 359)},80%,55%)",
+            "color": color,
             "online": True,
             "left_at": 0.0,
             "last_seen": now,
@@ -171,6 +180,7 @@ async def ws_endpoint(ws: WebSocket):
             "room": room.code,
             "w": GAME_MAP.width,
             "h": GAME_MAP.height,
+            "mode": room.mode,
         })
     )
 
