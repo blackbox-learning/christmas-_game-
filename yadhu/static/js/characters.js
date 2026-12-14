@@ -372,16 +372,18 @@ export function updatePlayers(sampledPlayers, scene, dt, cameraPos, holderId = 0
     m.smoothedSpeed = m.smoothedSpeed * Math.max(0, 1 - dt * 10) + instSpeed * Math.min(1, dt * 10);
     const speed = m.smoothedSpeed;
     const isHolder = p.id === holderId;
+    const stunned = Boolean((p.flags || 0) & 1);
 
     if (m.flinchTimer > 0) {
       m.flinchTimer = Math.max(0, m.flinchTimer - dt);
     }
 
-    if (m.flinchTimer > 0) {
-      const k = m.flinchTimer / 0.55;
-      const shake = Math.sin(k * Math.PI * 5);
-      m.rig.position.y = Math.sin(k * Math.PI) * 0.28;
-      m.torso.rotation.x = -0.34 * k;
+    if (m.flinchTimer > 0 || stunned) {
+      const k = m.flinchTimer > 0 ? m.flinchTimer / 0.55 : 0.7;
+      const tPhase = stunned && m.flinchTimer <= 0 ? timeSec * 12 : k * Math.PI * 5;
+      const shake = Math.sin(tPhase);
+      m.rig.position.y = stunned ? 0 : Math.sin(k * Math.PI) * 0.28;
+      m.torso.rotation.x = -0.28 * k;
       m.torso.rotation.z = shake * 0.22;
       m.torso.rotation.y = 0;
       m.headGroup.rotation.x = -0.25 * k;

@@ -1,4 +1,4 @@
-import { INTERP_MS } from "./config.js";
+import { INTERP_MS, PHYSICS } from "./config.js";
 
 const token =
   sessionStorage.getItem("token") ||
@@ -12,13 +12,217 @@ let ws = { readyState: 0 };
 let offline = true;
 let playing = false;
 let me = null;
-let lastSent = "";
+let lastSentKey = "";
+let pingMs = null;
+let inputSeq = 0;
+let lastAckSeq = 0;
+
 const snaps = [];
+const pendingInputs = [];
+
+// Client-side predicted state for local player
+const pred = {
+  ready: false,
+  x: 0,
+  y: 0,
+  vx: 0,
+  vy: 0,
+  errX: 0,
+  errY: 0,
+  lastPhase: "",
+};
+
+let mapDataRef = null;
+let localBoxes = [];
+let localCircles = [];
+
+export function setCollisionMap(map) {
+  mapDataRef = map;
+  localBoxes = [];
+  localCircles = [];
+  if (!map) return;
+  for (const b of map.buildings || []) {
+    localBoxes.push({ x: b.x, y: b.y, w: b.w, h: b.h });
+  }
+  for (const w of map.walls || []) {
+    localBoxes.push({ x: w.x, y: w.y, w: w.w, h: w.h });
+  }
+  for (const lm of map.landmarks || []) {
+    localCircles.push({ x: lm.x, y: lm.y, r: lm.r });
+  }
+  for (const rk of map.rocks || []) {
+    localCircles.push({ x: rk.x, y: rk.y, r: rk.r });
+  }
+  for (const bf of map.bonfires || []) {
+    localCircles.push({ x: bf.x, y: bf.y, r: bf.collideR || 22 });
+  }
+  for (const tr of map.trees || []) {
+    localCircles.push({ x: tr.x, y: tr.y, r: Math.min(tr.r, 7.5) });
+  }
+}
+
+function isOnLakeLocal(x, y) {
+  if (!mapDataRef || !mapDataRef.lake) return false;
+  const { x: lx, y: ly, rx, ry } = mapDataRef.lake;
+  const dx = (x - lx) / rx;
+  const dy = (y - ly) / ry;
+  return dx * dx + dy * dy <= 1.0;
+}
+
+function inSnowdriftLocal(x, y) {
+  if (!mapDataRef) return false;
+  for (const s of mapDataRef.snowdrifts || []) {
+    if (Math.hypot(x - s.x, y - s.y) <= s.r) return true;
+  }
+  return false;
+}
+
+function resolveLocalCollisions(state) {
+  if (!mapDataRef) return;
+  const R = PHYSICS.playerRadius;
+  const b = mapDataRef.bounds || {
+    minX: 0,
+    minY: 0,
+    maxX: mapDataRef.width,
+    maxY: mapDataRef.height,
+  };
+  for (let pass = 0; pass < 2; pass++) {
+    state.x = Math.min(b.maxX - R, Math.max(b.minX + R, state.x));
+    state.y = Math.min(b.maxY - R, Math.max(b.minY + R, state.y));
+    for (let i = 0; i < localBoxes.length; i++) {
+      const box = localBoxes[i];
+      if (
+        state.x + R < box.x ||
+        state.x - R > box.x + box.w ||
+        state.y + R < box.y ||
+        state.y - R > box.y + box.h
+      ) {
+        continue;
+      }
+      const cx = Math.min(Math.max(state.x, box.x), box.x + box.w);
+      const cy = Math.min(Math.max(state.y, box.y), box.y + box.h);
+      const dx = state.x - cx;
+      const dy = state.y - cy;
+      const d = Math.hypot(dx, dy);
+      if (d < R && d > 1e-6) {
+        state.x += (dx / d) * (R - d);
+        state.y += (dy / d) * (R - d);
+      }
+    }
+    for (let i = 0; i < localCircles.length; i++) {
+      const c = localCircles[i];
+      const minD = R + c.r;
+      const dx = state.x - c.x;
+      const dy = state.y - c.y;
+      const d = Math.hypot(dx, dy);
+      if (d < minD && d > 1e-6) {
+        state.x += (dx / d) * (minD - d);
+        state.y += (dy / d) * (minD - d);
+      }
+    }
+  }
+  state.x = Math.min(b.maxX - R, Math.max(b.minX + R, state.x));
+  state.y = Math.min(b.maxY - R, Math.max(b.minY + R, state.y));
+}
+
+function stepPhysics(state, dx, dy, sprint, dt, isHolder, hasBoost) {
+  const onIce = isOnLakeLocal(state.x, state.y);
+  const inDrift = inSnowdriftLocal(state.x, state.y);
+
+  let speed = PHYSICS.speed;
+  if (isHolder) speed *= PHYSICS.holderSlow;
+  else if (sprint) speed *= PHYSICS.sprintMult;
+  if (inDrift) speed *= PHYSICS.snowdriftSlow;
+  if (onIce) speed *= PHYSICS.iceSpeedMult;
+  if (hasBoost) speed *= PHYSICS.boostMult;
+
+  const tvx = dx * speed;
+  const tvy = dy * speed;
+  if (onIce) {
+    const alpha = Math.min(1, dt * PHYSICS.iceAccel);
+    state.vx += (tvx - state.vx) * alpha;
+    state.vy += (tvy - state.vy) * alpha;
+  } else {
+    state.vx = tvx;
+    state.vy = tvy;
+  }
+  state.x += state.vx * dt;
+  state.y += state.vy * dt;
+  resolveLocalCollisions(state);
+}
 
 let handlers = {
   onInit: () => {},
   onError: () => {},
+  onLeave: () => {},
 };
+
+function reconcile(snap) {
+  const self = snap.p.find((r) => r[0] === me);
+  const ph = snap.s[0];
+  const meMeta = snap.me;
+  if (!self || !meMeta) {
+    pred.ready = false;
+    return;
+  }
+
+  const [ackSeq, stamina, isSpec, , boosted, stunned] = meMeta;
+  lastAckSeq = ackSeq;
+
+  // Drop inputs already processed by server
+  while (pendingInputs.length && pendingInputs[0].seq <= ackSeq) {
+    pendingInputs.shift();
+  }
+
+  if (
+    !pred.ready ||
+    ph !== pred.lastPhase ||
+    ph === "intro" ||
+    ph === "countdown" ||
+    ph === "round_end" ||
+    isSpec ||
+    stunned
+  ) {
+    pred.x = self[1];
+    pred.y = self[2];
+    pred.vx = 0;
+    pred.vy = 0;
+    pred.errX = 0;
+    pred.errY = 0;
+    pred.ready = true;
+    pred.lastPhase = ph;
+    pendingInputs.length = 0;
+    return;
+  }
+  pred.lastPhase = ph;
+
+  // Replay unacknowledged local steps from authoritative position
+  const sim = { x: self[1], y: self[2], vx: pred.vx, vy: pred.vy };
+  const isHolder = snap.g[2] === me;
+  for (let i = 0; i < pendingInputs.length; i++) {
+    const inp = pendingInputs[i];
+    const canSprint = inp.sprint && !isHolder && stamina > 2;
+    stepPhysics(sim, inp.dx, inp.dy, canSprint, inp.dt, isHolder, Boolean(boosted));
+  }
+
+  const dx = sim.x - pred.x;
+  const dy = sim.y - pred.y;
+  const errDist = Math.hypot(dx, dy);
+  if (errDist > 140) {
+    pred.x = sim.x;
+    pred.y = sim.y;
+    pred.errX = 0;
+    pred.errY = 0;
+  } else if (errDist > 1.5) {
+    // Smooth reconciliation offset prevents visual snapping
+    pred.errX += pred.x - sim.x;
+    pred.errY += pred.y - sim.y;
+    pred.x = sim.x;
+    pred.y = sim.y;
+  }
+}
+
+let pingTimer = null;
 
 function openSocket() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
@@ -28,14 +232,27 @@ function openSocket() {
   );
   ws.onopen = () => {
     offline = false;
-    lastSent = "";
+    lastSentKey = "";
+    pingMs = null;
+    if (pingTimer) clearInterval(pingTimer);
+    pingTimer = setInterval(() => {
+      if (ws.readyState === 1) {
+        ws.send(JSON.stringify({ ping: performance.now() }));
+      }
+    }, 2000);
+    ws.send(JSON.stringify({ ping: performance.now() }));
   };
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
+    if (m.pong !== undefined) {
+      pingMs = Math.max(0, Math.round(performance.now() - m.pong));
+      return;
+    }
     if (m.error) {
       playing = false;
       room = "";
       sessionStorage.removeItem("room");
+      if (pingTimer) clearInterval(pingTimer);
       handlers.onError(m.error);
       return;
     }
@@ -43,36 +260,71 @@ function openSocket() {
       me = m.you;
       room = m.room;
       wantCreate = false;
+      pred.ready = false;
+      snaps.length = 0;
+      pendingInputs.length = 0;
       sessionStorage.setItem("room", room);
       handlers.onInit(m);
       return;
     }
-    snaps.push({
+    const snap = {
       t: performance.now(),
       p: m.p,
       g: m.g,
       s: m.s,
       h: m.h,
+      b: m.b || null,
+      k: m.k || null,
+      ev: m.ev || null,
+      me: m.me || null,
       sl: m.sl || null,
       z: m.z || null,
       pu: m.pu || null,
-    });
+    };
+    snaps.push(snap);
     if (snaps.length > 30) snaps.shift();
+    reconcile(snap);
   };
   ws.onclose = () => {
     offline = true;
+    if (pingTimer) {
+      clearInterval(pingTimer);
+      pingTimer = null;
+    }
     if (playing) setTimeout(openSocket, 1000);
   };
 }
 
-export function connect({ name, create, roomCode, onInit, onError }) {
+export function connect({ name, create, roomCode, onInit, onError, onLeave }) {
   currentName = name;
   wantCreate = create;
   if (!create) room = roomCode;
   if (onInit) handlers.onInit = onInit;
   if (onError) handlers.onError = onError;
+  if (onLeave) handlers.onLeave = onLeave;
   playing = true;
   openSocket();
+}
+
+export function leaveRoom() {
+  playing = false;
+  room = "";
+  me = null;
+  pred.ready = false;
+  snaps.length = 0;
+  pendingInputs.length = 0;
+  sessionStorage.removeItem("room");
+  if (pingTimer) {
+    clearInterval(pingTimer);
+    pingTimer = null;
+  }
+  if (ws && ws.readyState === 1) {
+    try {
+      ws.send(JSON.stringify({ leave: 1 }));
+      ws.close();
+    } catch {}
+  }
+  handlers.onLeave();
 }
 
 export function sendStart() {
@@ -81,12 +333,41 @@ export function sendStart() {
   }
 }
 
-export function sendMove(dx, dz) {
-  const s = JSON.stringify({ dx: +dx.toFixed(2), dy: +dz.toFixed(2) });
-  if (s !== lastSent && ws.readyState === 1) {
-    ws.send(s);
-    lastSent = s;
+export function sendMove(dx, dz, sprint) {
+  const key = `${dx.toFixed(2)},${dz.toFixed(2)},${sprint ? 1 : 0}`;
+  const moving = dx !== 0 || dz !== 0;
+  if ((key !== lastSentKey || moving) && ws.readyState === 1) {
+    inputSeq += 1;
+    ws.send(
+      JSON.stringify({
+        seq: inputSeq,
+        dx: +dx.toFixed(2),
+        dy: +dz.toFixed(2),
+        sprint: sprint ? 1 : 0,
+      })
+    );
+    lastSentKey = key;
   }
+}
+
+export function stepLocalPrediction(dx, dz, sprint, dt) {
+  const gs = latestSnapshot();
+  if (!gs || !pred.ready || !gs.me) return;
+  const ph = gs.s[0];
+  const [, stamina, isSpec, , boosted, stunned] = gs.me;
+  if (ph === "intro" || ph === "countdown" || ph === "round_end" || isSpec || stunned) {
+    return;
+  }
+  const isHolder = gs.g[2] === me;
+  const canSprint = sprint && !isHolder && stamina > 2;
+  stepPhysics(pred, dx, dz, canSprint, dt, isHolder, Boolean(boosted));
+  pendingInputs.push({ seq: inputSeq, dx, dy: dz, sprint: canSprint, dt });
+  if (pendingInputs.length > 60) pendingInputs.shift();
+
+  // Decay visual reconciliation error smoothly
+  const decay = Math.max(0, 1 - dt * 14);
+  pred.errX *= decay;
+  pred.errY *= decay;
 }
 
 export function samplePlayers() {
@@ -102,12 +383,23 @@ export function samplePlayers() {
   }
   const k = b.t === a.t ? 0 : Math.min(1, Math.max(0, (rt - a.t) / (b.t - a.t)));
   const prev = new Map(a.p.map((r) => [r[0], r]));
-  return b.p.map(([id, x, y, n, c]) => {
+  return b.p.map(([id, x, y, n, c, flags]) => {
+    if (id === me && pred.ready) {
+      return {
+        id,
+        name: n,
+        color: c,
+        flags: flags || 0,
+        x: pred.x + pred.errX,
+        z: pred.y + pred.errY,
+      };
+    }
     const q = prev.get(id);
     return {
       id,
       name: n,
       color: c,
+      flags: flags || 0,
       x: q ? q[1] + (x - q[1]) * k : x,
       z: q ? q[2] + (y - q[2]) * k : y,
     };
@@ -119,5 +411,13 @@ export function latestSnapshot() {
 }
 
 export function getSessionState() {
-  return { me, room, playing, offline, wsReady: ws.readyState === 1 };
+  return {
+    me,
+    room,
+    playing,
+    offline,
+    pingMs,
+    lastAckSeq,
+    wsReady: ws.readyState === 1,
+  };
 }

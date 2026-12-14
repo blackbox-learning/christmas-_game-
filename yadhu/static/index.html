@@ -1,80 +1,228 @@
 <!DOCTYPE html>
 <html>
 <head>
+<meta charset="utf-8">
+<title>Gift Chase — Krampus Night</title>
 <style>
-  body { margin: 0; overflow: hidden; background: #000; }
-    #hint { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
-          color: #fff; font: 24px sans-serif; background: rgba(0,0,0,.45); cursor: pointer; text-align: center; }
-    #hud { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); color: #fff;
-         font: 20px sans-serif; text-shadow: 0 0 4px #000; pointer-events: none;
-         white-space: pre-line; text-align: center; }
-    #center { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
-            color: #fff; font: 700 48px sans-serif; text-shadow: 0 0 8px #000; pointer-events: none;
-            white-space: pre-line; text-align: center; }
-    #board { position: fixed; top: 12px; right: 12px; color: #fff; font: 16px sans-serif; background: rgba(0,0,0,.4);
-           padding: 8px 12px; border-radius: 8px; pointer-events: none; white-space: pre; min-width: 140px; }
-      #home { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column;
-          align-items: center; justify-content: center; gap: 14px; color: #fff; font-family: sans-serif;
-          background: linear-gradient(#0b1d2e, #2b5d8a 70%, #cfe6f7); }
-  #home h1 { font-size: 64px; margin: 0 0 10px; letter-spacing: 4px; text-shadow: 0 4px 12px #000; }
-  #home input { font-size: 20px; padding: 10px 14px; border-radius: 8px; border: 0; width: 240px; text-align: center; }
-  #home button { font-size: 22px; padding: 12px 40px; border-radius: 10px; border: 0;
-                 background: #e63946; color: #fff; cursor: pointer; }
-  #home button:hover { background: #ff4d5a; }
-  #home button.link { background: none; font-size: 16px; text-decoration: underline; padding: 4px; }
-  #how { display: none; max-width: 420px; background: rgba(0,0,0,.4); padding: 12px 18px;
-         border-radius: 10px; line-height: 1.5; font-size: 16px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; overflow: hidden; background: #070d16; font-family: system-ui, -apple-system, sans-serif; color: #eef5fc; }
+  button { font-family: inherit; }
+
+  #hint { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+          color: #fff; font-size: 22px; background: rgba(6,12,22,.52); cursor: pointer; text-align: center; z-index: 4; }
+  #hud { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); color: #fff;
+         font-size: 19px; font-weight: 600; text-shadow: 0 2px 6px #000; pointer-events: none;
+         white-space: pre-line; text-align: center; z-index: 3; }
+  #feed { position: fixed; top: 72px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column;
+          align-items: center; gap: 4px; pointer-events: none; z-index: 3; }
+  .feedLine { background: rgba(10,18,30,.72); border: 1px solid rgba(255,255,255,.15); padding: 4px 12px;
+              border-radius: 999px; font-size: 14px; color: #f6e7c1; text-shadow: 0 1px 3px #000; }
+  .feedLine.danger { border-color: rgba(255,70,70,.55); color: #ffb3b3; background: rgba(65,12,16,.78); }
+  .feedLine.boost { border-color: rgba(80,240,195,.45); color: #b8ffea; }
+
+  #center { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+            color: #fff; font: 700 44px/1.25 system-ui, sans-serif; text-shadow: 0 3px 12px #000;
+            pointer-events: none; white-space: pre-line; text-align: center; z-index: 3; }
+  #board { position: fixed; top: 12px; right: 12px; color: #fff; font-size: 15px; background: rgba(8,15,26,.65);
+           border: 1px solid rgba(180,215,250,.18); padding: 8px 12px; border-radius: 10px;
+           pointer-events: none; white-space: pre; min-width: 150px; z-index: 3; }
+
+  #topLeft { position: fixed; top: 12px; left: 12px; display: none; gap: 8px; align-items: center; z-index: 6; }
+  .pill { color: #eaf2fb; font-size: 14px; background: rgba(8,15,26,.7); border: 1px solid rgba(190,220,255,.2);
+          padding: 6px 10px; border-radius: 8px; }
+  button.pillBtn { color: #eaf2fb; font-size: 14px; background: rgba(15,26,42,.82);
+                   border: 1px solid rgba(190,220,255,.25); padding: 6px 11px; border-radius: 8px; cursor: pointer; }
+  button.pillBtn:hover { background: rgba(42,66,96,.9); }
+  button.pillBtn.danger { border-color: rgba(255,100,100,.4); color: #ffd1d1; }
+  button.pillBtn.danger:hover { background: rgba(145,32,38,.85); }
+
+  #staminaWrap { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); display: none;
+                 flex-direction: column; align-items: center; gap: 6px; pointer-events: none; z-index: 3; }
+  #statusChips { display: flex; gap: 6px; font-size: 13px; }
+  .chip { background: rgba(8,16,28,.75); border: 1px solid rgba(255,255,255,.2); padding: 3px 9px; border-radius: 999px; }
+  #staminaBar { width: 220px; height: 10px; background: rgba(0,0,0,.6); border: 1px solid rgba(255,255,255,.28);
+                border-radius: 999px; overflow: hidden; }
+  #staminaFill { width: 100%; height: 100%; background: linear-gradient(90deg, #3ac7f2, #7ef9c8); transition: width 60ms linear; }
+  #staminaLabel { font-size: 12px; color: #cfe2f5; text-shadow: 0 1px 3px #000; }
+
+  #specBanner { position: fixed; top: 54px; left: 12px; background: rgba(18,28,44,.82);
+                border: 1px solid rgba(255,210,100,.4); color: #ffe08a; padding: 6px 12px;
+                border-radius: 8px; font-size: 13px; display: none; z-index: 5; }
+
+  #vignette { position: fixed; inset: 0; pointer-events: none; z-index: 2; opacity: 0;
+              background: radial-gradient(circle, rgba(0,0,0,0) 48%, rgba(190,10,18,0.72) 100%); }
+  #flashOverlay { position: fixed; inset: 0; pointer-events: none; z-index: 2; opacity: 0; background: #fff; }
+
+  /* Home Screen */
+  #home { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column;
+          align-items: center; justify-content: center; gap: 13px;
+          background: radial-gradient(circle at 50% 20%, #1c2e48, #0b1422 70%, #050911); }
+  #home h1 { font-size: 56px; margin: 0; letter-spacing: 3px; text-shadow: 0 4px 16px #000; }
+  .subtitle { font-size: 15px; color: #f4a29e; letter-spacing: 1px; margin-bottom: 4px; }
+  #home input { font-size: 18px; padding: 10px 14px; border-radius: 8px; border: 1px solid rgba(255,255,255,.15);
+                background: rgba(255,255,255,.94); color: #111; width: 250px; text-align: center; }
+  #home button.primary { font-size: 20px; font-weight: 600; padding: 11px 38px; border-radius: 10px; border: 0;
+                         background: #d62839; color: #fff; cursor: pointer; box-shadow: 0 4px 14px rgba(214,40,57,.35); }
+  #home button.primary:hover { background: #ef3b4c; }
+  #home button.link { background: none; border: 0; color: #c7dcf2; font-size: 15px; text-decoration: underline; cursor: pointer; }
+  #how { display: none; max-width: 480px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.12);
+         padding: 12px 18px; border-radius: 10px; line-height: 1.5; font-size: 14px; color: #dce8f5; }
   #home .row { display: flex; gap: 10px; align-items: center; }
-  #homeMsg { color: #ffd166; min-height: 22px; font-size: 18px; }
-  #topLeft { position: fixed; top: 12px; left: 12px; display: flex; gap: 8px; align-items: center; z-index: 5; }
-  #roomTag { color: #fff; font: 18px sans-serif; background: rgba(0,0,0,.4);
-             padding: 6px 10px; border-radius: 8px; pointer-events: none; }
-  #qualityBtn { color: #e2ecf7; font: 14px sans-serif; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.22);
-                padding: 6px 10px; border-radius: 8px; cursor: pointer; }
-  #qualityBtn:hover { background: rgba(255,255,255,.15); }
-  .qualityRow { display: flex; gap: 8px; align-items: center; font-size: 15px; background: rgba(0,0,0,.28); padding: 6px 12px; border-radius: 10px; }
-  .qualityRow button.qopt { font-size: 14px; padding: 6px 12px; border-radius: 6px; background: rgba(255,255,255,.16); color: #fff; }
-  .qualityRow button.qopt.active { background: #2b8a57; }
+  #homeMsg { color: #ffd166; min-height: 22px; font-size: 16px; }
+
+  .qualityRow { display: flex; gap: 8px; align-items: center; font-size: 14px; background: rgba(0,0,0,.32);
+                padding: 6px 12px; border-radius: 10px; }
+  button.qopt { font-size: 13px; padding: 6px 12px; border-radius: 6px; border: 0;
+                background: rgba(255,255,255,.16); color: #fff; cursor: pointer; }
+  button.qopt.active { background: #2b8a57; }
+
+  /* Lobby & Round End Panels */
+  .modalPanel { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+                background: rgba(5,10,18,.62); z-index: 8; }
+  .card { background: #101b2c; border: 1px solid rgba(180,215,255,.24); border-radius: 14px;
+          padding: 20px 24px; min-width: 340px; max-width: 460px; box-shadow: 0 14px 36px rgba(0,0,0,.6); }
+  .card h2 { margin: 0 0 10px; font-size: 24px; }
+  .codeBox { display: flex; align-items: center; justify-content: space-between; background: rgba(0,0,0,.35);
+             padding: 8px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 18px; letter-spacing: 2px; }
+  .playerList { list-style: none; padding: 0; margin: 0 0 14px; max-height: 200px; overflow-y: auto; }
+  .playerList li { padding: 5px 8px; border-bottom: 1px solid rgba(255,255,255,.08); display: flex; justify-content: space-between; font-size: 15px; }
+  .cardActions { display: flex; gap: 10px; justify-content: flex-end; }
+  .btnAction { padding: 9px 18px; border-radius: 8px; border: 0; font-size: 15px; font-weight: 600; cursor: pointer;
+               background: #2b8a57; color: #fff; }
+  .btnAction:hover { filter: brightness(1.1); }
+  .btnAction.secondary { background: rgba(255,255,255,.15); }
+  .btnAction.danger { background: #c92a38; }
+
+  .settingRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0; font-size: 14px; }
+  .statsTable { width: 100%; border-collapse: collapse; margin: 10px 0 14px; font-size: 14px; }
+  .statsTable th, .statsTable td { padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,.1); text-align: left; }
+
   #perfStats { position: fixed; bottom: 10px; left: 12px; color: #b7d7f7; font: 12px monospace;
-               background: rgba(0,0,0,.55); padding: 4px 8px; border-radius: 6px; pointer-events: none; display: none; }
+               background: rgba(0,0,0,.55); padding: 4px 8px; border-radius: 6px; pointer-events: none; display: none; z-index: 6; }
   #minimap { position: fixed; bottom: 14px; right: 14px; width: 210px; height: 140px;
              border-radius: 10px; border: 2px solid rgba(180,220,255,.35);
              background: rgba(11,22,36,.78); box-shadow: 0 4px 16px rgba(0,0,0,.45);
-             pointer-events: none; display: none; }
+             pointer-events: none; display: none; z-index: 3; }
 </style>
 <script type="importmap">{"imports":{"three":"/static/vendor/three.module.js"}}</script>
 </head>
 <body>
   <div id="home">
-  <h1>🎁 GIFT CHASE</h1>
-  <input id="nameInput" maxlength="12" placeholder="Your name" autocomplete="off">
-    <button id="createBtn">Create room</button>
-  <div class="row">
-    <input id="codeInput" maxlength="4" placeholder="CODE" style="width:110px;text-transform:uppercase">
-    <button id="joinBtn">Join</button>
+    <h1>🎁 GIFT CHASE</h1>
+    <div class="subtitle">KRAMPUS NIGHT EDITION</div>
+    <input id="nameInput" maxlength="12" placeholder="Your name" autocomplete="off">
+    <button class="primary" id="createBtn">Create room</button>
+    <div class="row">
+      <input id="codeInput" maxlength="4" placeholder="CODE" style="width:110px;text-transform:uppercase">
+      <button class="primary" id="joinBtn" style="padding:10px 26px">Join</button>
+    </div>
+    <div class="qualityRow">
+      <span>Graphics:</span>
+      <button type="button" class="qopt" data-q="low">Low</button>
+      <button type="button" class="qopt" data-q="medium">Medium</button>
+      <button type="button" class="qopt" data-q="high">High</button>
+    </div>
+    <div id="homeMsg"></div>
+    <button class="link" id="howBtn">How to play</button>
+    <div id="how">
+      Watch Santa drop the <b>Cursed Gift</b> into the midnight valley, then hunt inside the crimson aurora zone!<br>
+      Hold it for points (+1 every 10s, +10 at round end) — <b>but Krampus stalks whoever carries it!</b><br>
+      Use <b>Frozen Lake</b> momentum, dodge slow <b>Snowdrifts</b>, warm up by <b>Bonfires</b>, and grab <b>Frost Boosts</b>.<br><br>
+      <b>W A S D</b> move · <b>Shift</b> sprint · <b>Mouse</b> look · <b>Q / E</b> turn · <b>Enter</b> start · <b>Esc</b> mouse/settings
+    </div>
   </div>
-  <div class="qualityRow">
-    <span>Graphics:</span>
-    <button type="button" class="qopt" data-q="low">Low</button>
-    <button type="button" class="qopt" data-q="medium">Medium</button>
-    <button type="button" class="qopt" data-q="high">High</button>
+
+  <div id="hint">Click to play<br><small>WASD move · Shift sprint · Mouse look · Esc unlocks mouse</small></div>
+  <div id="vignette"></div>
+  <div id="flashOverlay"></div>
+
+  <div id="topLeft">
+    <div id="roomTag" class="pill"></div>
+    <div id="pingTag" class="pill">-- ms</div>
+    <button id="settingsBtn" class="pillBtn">Settings</button>
+    <button id="leaveBtn" class="pillBtn danger">Leave</button>
   </div>
-  <div id="homeMsg"></div>
-  <button class="link" id="howBtn">How to play</button>
-  <div id="how">
-    Watch Santa's sleigh drop the golden gift into the snowy valley, then follow the shrinking aurora search zone on your minimap and in the sky.<br>
-    Get close to reveal the gift, grab it, and keep it! Touch the holder to steal it. Whoever holds it when the round ends wins (+10), plus +1 every 10s held.<br><br>
-    <b>W A S D</b> move · <b>Mouse</b> look · <b>Q / E</b> turn · <b>Enter</b> start · <b>F3</b> render stats · <b>Esc</b> free the mouse
-  </div>
-  </div>
-  <div id="hint">Click to play<br><small>WASD move · mouse look · Q/E turn · Esc frees the mouse</small></div>
+  <div id="specBanner">SPECTATING — Joining next round · Press Tab to switch view</div>
+
   <div id="hud"></div>
+  <div id="feed"></div>
   <div id="center"></div>
   <div id="board"></div>
-  <div id="topLeft">
-    <div id="roomTag"></div>
-    <button id="qualityBtn" title="Cycle Graphics Quality (Esc to unlock mouse)">Quality: Medium</button>
+
+  <div id="staminaWrap">
+    <div id="statusChips"></div>
+    <div id="staminaBar"><div id="staminaFill"></div></div>
+    <div id="staminaLabel">Shift: Sprint</div>
   </div>
+
+  <!-- Lobby Panel -->
+  <div id="lobbyPanel" class="modalPanel">
+    <div class="card">
+      <h2>Village Lobby</h2>
+      <div class="codeBox">
+        <span>Room: <b id="lobbyCode">----</b></span>
+        <button id="copyCodeBtn" class="pillBtn">Copy code</button>
+      </div>
+      <ul id="lobbyPlayers" class="playerList"></ul>
+      <div id="lobbyHint" style="font-size:14px;color:#b8cde3;margin-bottom:12px"></div>
+      <div class="cardActions">
+        <button id="lobbyLeaveBtn" class="btnAction danger">Leave</button>
+        <button id="lobbyStartBtn" class="btnAction">Start Game</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Round End / Game Over Panel -->
+  <div id="roundPanel" class="modalPanel">
+    <div class="card">
+      <h2 id="roundTitle">Round Complete</h2>
+      <div id="roundMsg" style="font-size:15px;color:#ffe28a;margin-bottom:8px"></div>
+      <table class="statsTable">
+        <thead><tr><th>Player</th><th>Score</th><th>Hold Time</th></tr></thead>
+        <tbody id="roundStatsBody"></tbody>
+      </table>
+      <div id="roundCountdown" style="font-size:14px;color:#b8cde3;margin-bottom:10px"></div>
+      <div class="cardActions">
+        <button id="roundLeaveBtn" class="btnAction danger">Leave</button>
+        <button id="roundAgainBtn" class="btnAction" style="display:none">Play Again</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modalPanel" style="z-index:12">
+    <div class="card">
+      <h2>Settings</h2>
+      <div class="settingRow">
+        <span>Graphics Quality</span>
+        <div style="display:flex;gap:6px">
+          <button type="button" class="qopt" data-q="low">Low</button>
+          <button type="button" class="qopt" data-q="medium">Medium</button>
+          <button type="button" class="qopt" data-q="high">High</button>
+        </div>
+      </div>
+      <div class="settingRow">
+        <label for="sensSlider">Mouse Sensitivity</label>
+        <input id="sensSlider" type="range" min="0.3" max="2.5" step="0.1" value="1.0">
+      </div>
+      <div class="settingRow">
+        <label for="invertChk">Invert Y Look</label>
+        <input id="invertChk" type="checkbox">
+      </div>
+      <div class="settingRow">
+        <label for="volSlider">Master Volume</label>
+        <input id="volSlider" type="range" min="0" max="1" step="0.05" value="0.75">
+      </div>
+      <div class="settingRow">
+        <label for="muteChk">Mute Audio</label>
+        <input id="muteChk" type="checkbox">
+      </div>
+      <div class="cardActions" style="margin-top:14px">
+        <button id="closeSettingsBtn" class="btnAction">Done</button>
+      </div>
+    </div>
+  </div>
+
   <canvas id="minimap" width="210" height="140"></canvas>
   <div id="perfStats"></div>
   <script type="module" src="/static/js/main.js"></script>

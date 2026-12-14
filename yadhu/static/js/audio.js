@@ -1,33 +1,92 @@
-/** WebAudio module: jingle-bell intro chimes + Santa "Ho! Ho! Ho!" voice. */
+/** Full WebAudio system: wind, eerie music loop, footsteps, Santa Ho-Ho-Ho, heartbeat, and stings. */
 
 let ctx = null;
+let masterGain = null;
+let windGain = null;
 let noiseBuf = null;
+let musicStarted = false;
+let stepAccum = 0;
+let heartAccum = 0;
+let musicNextAt = 0;
+let musicStep = 0;
+
+let userVolume = 0.75;
+let userMuted = false;
 
 function ensureNoiseBuffer() {
   if (!ctx || noiseBuf) return;
-  const len = Math.floor(ctx.sampleRate * 0.2);
+  const len = ctx.sampleRate * 2;
   noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
   const data = noiseBuf.getChannelData(0);
+  let last = 0;
   for (let i = 0; i < len; i++) {
-    data[i] = Math.random() * 2 - 1;
+    const white = Math.random() * 2 - 1;
+    // Slightly brown/pinkish noise for natural wind & snow crunch
+    last = (last + 0.08 * white) / 1.08;
+    data[i] = last * 2.4;
   }
+}
+
+function applyMasterGain() {
+  if (!masterGain || !ctx) return;
+  const target = userMuted ? 0 : userVolume;
+  masterGain.gain.setTargetAtTime(target, ctx.currentTime, 0.03);
+}
+
+export function setAudioSettings(volume, muted) {
+  userVolume = Math.min(1, Math.max(0, Number(volume) || 0));
+  userMuted = Boolean(muted);
+  applyMasterGain();
+}
+
+function startWind() {
+  if (!ctx || !masterGain || windGain) return;
+  ensureNoiseBuffer();
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  src.loop = true;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.frequency.value = 340;
+  filter.Q.value = 1.4;
+
+  const lfo = ctx.createOscillator();
+  lfo.frequency.value = 0.18;
+  const lfoGain = ctx.createGain();
+  lfoGain.gain.value = 160;
+  lfo.connect(lfoGain);
+  lfoGain.connect(filter.frequency);
+
+  windGain = ctx.createGain();
+  windGain.gain.value = 0.10;
+
+  src.connect(filter);
+  filter.connect(windGain);
+  windGain.connect(masterGain);
+  src.start();
+  lfo.start();
 }
 
 export function initAudio() {
   if (!ctx) {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx) ctx = new AudioCtx();
+    if (!AudioCtx) return;
+    ctx = new AudioCtx();
+    masterGain = ctx.createGain();
+    masterGain.connect(ctx.destination);
+    applyMasterGain();
+    startWind();
   }
-  if (ctx && ctx.state === "suspended") {
+  if (ctx.state === "suspended") {
     ctx.resume().catch(() => {});
   }
 }
 
 function scheduleHoSyllable(startTime, baseFreq, dur) {
-  if (!ctx) return;
+  if (!ctx || !masterGain) return;
   ensureNoiseBuffer();
 
-  // Deep glottal voice + chest sub-harmonic shaped through "O" vowel formants
   const osc = ctx.createOscillator();
   const sub = ctx.createOscillator();
   osc.type = "sawtooth";
@@ -63,15 +122,14 @@ function scheduleHoSyllable(startTime, baseFreq, dur) {
   f1.connect(voiceGain);
   f2.connect(voiceGain);
   sub.connect(subGain);
-  voiceGain.connect(ctx.destination);
-  subGain.connect(ctx.destination);
+  voiceGain.connect(masterGain);
+  subGain.connect(masterGain);
 
   osc.start(startTime);
   sub.start(startTime);
   osc.stop(startTime + dur + 0.03);
   sub.stop(startTime + dur + 0.03);
 
-  // Breathy "H" onset consonant
   if (noiseBuf) {
     const breath = ctx.createBufferSource();
     breath.buffer = noiseBuf;
@@ -85,13 +143,14 @@ function scheduleHoSyllable(startTime, baseFreq, dur) {
     bGain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.08);
     breath.connect(hp);
     hp.connect(bGain);
-    bGain.connect(ctx.destination);
+    bGain.connect(masterGain);
     breath.start(startTime);
     breath.stop(startTime + 0.09);
   }
 }
 
 function playIntroAudioNow() {
+  if (!ctx || !masterGain) return;
   const now = ctx.currentTime;
   const notes = [
     [659.25, 0.0, 0.14], [659.25, 0.22, 0.14], [659.25, 0.44, 0.28],
@@ -113,14 +172,13 @@ function playIntroAudioNow() {
     gain.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.22);
     osc.connect(gain);
     osc2.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(masterGain);
     osc.start(t);
     osc2.start(t);
     osc.stop(t + dur + 0.25);
     osc2.stop(t + dur + 0.25);
   }
 
-  // Jolly "HO! HO! HO!" as Santa flies overhead
   scheduleHoSyllable(now + 0.90, 128, 0.38);
   scheduleHoSyllable(now + 1.48, 118, 0.38);
   scheduleHoSyllable(now + 2.08, 106, 0.52);
@@ -137,6 +195,191 @@ export function playJingleBells() {
   }
 }
 
-export function playPickup() {}
-export function playSteal() {}
-export function updateAudio() {}
+export function playPickup() {
+  if (!ctx || !masterGain || ctx.state !== "running") return;
+  const now = ctx.currentTime;
+  [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+    const t = now + idx * 0.06;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(0.14, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+    osc.connect(g);
+    g.connect(masterGain);
+    osc.start(t);
+    osc.stop(t + 0.30);
+  });
+}
+
+export function playSteal() {
+  if (!ctx || !masterGain || ctx.state !== "running") return;
+  const now = ctx.currentTime;
+  [880, 660, 990].forEach((f, idx) => {
+    const t = now + idx * 0.05;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(0.10, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    osc.connect(g);
+    g.connect(masterGain);
+    osc.start(t);
+    osc.stop(t + 0.20);
+  });
+}
+
+export function playBoost() {
+  if (!ctx || !masterGain || ctx.state !== "running") return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(520, now);
+  osc.frequency.exponentialRampToValueAtTime(1240, now + 0.22);
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.exponentialRampToValueAtTime(0.15, now + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+  osc.connect(g);
+  g.connect(masterGain);
+  osc.start(now);
+  osc.stop(now + 0.30);
+}
+
+export function playKrampusRoar() {
+  if (!ctx || !masterGain || ctx.state !== "running") return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const osc2 = ctx.createOscillator();
+  const filt = ctx.createBiquadFilter();
+  const g = ctx.createGain();
+
+  osc.type = "sawtooth";
+  osc2.type = "square";
+  osc.frequency.setValueAtTime(115, now);
+  osc.frequency.exponentialRampToValueAtTime(52, now + 0.65);
+  osc2.frequency.setValueAtTime(78, now);
+  osc2.frequency.exponentialRampToValueAtTime(38, now + 0.65);
+
+  filt.type = "lowpass";
+  filt.frequency.setValueAtTime(650, now);
+  filt.frequency.exponentialRampToValueAtTime(190, now + 0.65);
+
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.exponentialRampToValueAtTime(0.28, now + 0.04);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.70);
+
+  osc.connect(filt);
+  osc2.connect(filt);
+  filt.connect(g);
+  g.connect(masterGain);
+  osc.start(now);
+  osc2.start(now);
+  osc.stop(now + 0.72);
+  osc2.stop(now + 0.72);
+}
+
+function playFootstep(onIce) {
+  if (!ctx || !masterGain || ctx.state !== "running") return;
+  ensureNoiseBuffer();
+  const now = ctx.currentTime;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+
+  const filt = ctx.createBiquadFilter();
+  filt.type = "bandpass";
+  filt.frequency.value = onIce ? 2200 + Math.random() * 500 : 750 + Math.random() * 250;
+  filt.Q.value = onIce ? 3.5 : 1.8;
+
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.exponentialRampToValueAtTime(onIce ? 0.05 : 0.065, now + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+
+  src.connect(filt);
+  filt.connect(g);
+  g.connect(masterGain);
+  src.start(now, Math.random() * 0.8, 0.1);
+}
+
+function playHeartbeat(strength) {
+  if (!ctx || !masterGain || ctx.state !== "running") return;
+  const now = ctx.currentTime;
+  [0, 0.16].forEach((off, idx) => {
+    const t = now + off;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(idx === 0 ? 64 : 54, t);
+    osc.frequency.exponentialRampToValueAtTime(34, t + 0.14);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.22 * strength, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    osc.connect(g);
+    g.connect(masterGain);
+    osc.start(t);
+    osc.stop(t + 0.17);
+  });
+}
+
+// Quiet eerie Christmas music-box loop during play
+const MUSIC_NOTES = [440, 523.25, 659.25, 587.33, 523.25, 493.88, 440, 392];
+
+export function updateAudio(dt, { phase, speed, onIce, krampusDist }) {
+  if (!ctx || !masterGain || ctx.state !== "running") return;
+  const now = ctx.currentTime;
+
+  // Footsteps synced to local movement speed
+  if (phase === "playing" && speed > 1.2) {
+    stepAccum += dt * (1.2 + speed * 0.14);
+    if (stepAccum >= 1) {
+      stepAccum = 0;
+      playFootstep(onIce);
+    }
+  } else {
+    stepAccum = 0.5;
+  }
+
+  // Proximity heartbeat when Krampus closes in (< 75 3D units = 750 server units)
+  if (phase === "playing" && krampusDist < 75) {
+    const danger = Math.max(0, Math.min(1, 1 - krampusDist / 75));
+    const bpmInterval = 0.95 - danger * 0.52;
+    heartAccum += dt;
+    if (heartAccum >= bpmInterval) {
+      heartAccum = 0;
+      playHeartbeat(0.35 + danger * 0.65);
+    }
+  } else {
+    heartAccum = 0;
+  }
+
+  // Subtle music-box chime loop
+  if (phase === "playing") {
+    if (!musicStarted) {
+      musicStarted = true;
+      musicNextAt = now + 0.4;
+    }
+    if (now >= musicNextAt) {
+      const f = MUSIC_NOTES[musicStep % MUSIC_NOTES.length];
+      musicStep++;
+      musicNextAt = now + 0.62;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(f, now);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.018, now + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+      osc.connect(g);
+      g.connect(masterGain);
+      osc.start(now);
+      osc.stop(now + 0.58);
+    }
+  } else {
+    musicStarted = false;
+  }
+}
