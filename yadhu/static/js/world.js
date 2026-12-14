@@ -840,23 +840,85 @@ for (let i = 0; i < 4; i++) {
 shrineGroup.visible = false;
 scene.add(shrineGroup);
 
-// Pools for flying snowballs & bonus presents
+// Pools for flying snowballs/blaster bolts, bonus presents, team gifts & team bases
 const snowballPool = [];
 const bonusGiftPool = [];
+const teamGiftPool = [];
+const teamBaseGroups = [];
+let sbWhiteMat = null;
+let sbRedMat = null;
+let sbGreenMat = null;
+
+function makeBaseZone(colorHex, glowHex) {
+  const g = new THREE.Group();
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(9.5, 11.4, 36),
+    new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.08;
+
+  const innerFill = new THREE.Mesh(
+    new THREE.CircleGeometry(9.5, 36),
+    new THREE.MeshBasicMaterial({
+      color: glowHex,
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  innerFill.rotation.x = -Math.PI / 2;
+  innerFill.position.y = 0.06;
+
+  const skyPillar = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.1, 2.5, 85, 14, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.24,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    })
+  );
+  skyPillar.position.y = 42.5;
+
+  const postMat = new THREE.MeshLambertMaterial({ color: colorHex, emissive: glowHex, emissiveIntensity: 0.7 });
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.85, 5.2, 0.85), postMat);
+    post.position.set(Math.cos(a) * 10.4, 2.6, Math.sin(a) * 10.4);
+    g.add(post);
+  }
+  g.add(ring, innerFill, skyPillar);
+  g.visible = false;
+  scene.add(g);
+  return { group: g, ring };
+}
 
 function ensureDynamicPools() {
   if (snowballPool.length) return;
   const sbGeo = new THREE.SphereGeometry(0.45, 8, 6);
-  const sbMat = new THREE.MeshBasicMaterial({ color: 0xdff4ff, fog: false });
-  for (let i = 0; i < 20; i++) {
-    const m = new THREE.Mesh(sbGeo, sbMat);
+  sbWhiteMat = new THREE.MeshBasicMaterial({ color: 0xdff4ff, fog: false });
+  sbRedMat = new THREE.MeshBasicMaterial({ color: 0xff5a42, fog: false });
+  sbGreenMat = new THREE.MeshBasicMaterial({ color: 0x45ff82, fog: false });
+  for (let i = 0; i < 45; i++) {
+    const m = new THREE.Mesh(sbGeo, sbWhiteMat);
     m.visible = false;
     scene.add(m);
     snowballPool.push(m);
   }
   const bgBoxMat = new THREE.MeshLambertMaterial({ color: 0x2ad67a, emissive: 0x0b5e32 });
   const bgRibMat = new THREE.MeshLambertMaterial({ color: 0xffd24d, emissive: 0x664400 });
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     const g = new THREE.Group();
     const b = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.1), bgBoxMat);
     const r1 = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 0.22), bgRibMat);
@@ -866,6 +928,39 @@ function ensureDynamicPools() {
     scene.add(g);
     bonusGiftPool.push(g);
   }
+
+  // Team Mode multiple collectible gifts + glowing street beacons
+  const tgBoxMat = new THREE.MeshLambertMaterial({ color: 0xffcc33, emissive: 0x884c00 });
+  const tgRibMat = new THREE.MeshLambertMaterial({ color: 0xd62839 });
+  const tgBeamMat = new THREE.MeshBasicMaterial({
+    color: 0xffe066,
+    transparent: true,
+    opacity: 0.34,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const tgGeo = new THREE.BoxGeometry(1.35, 1.35, 1.35);
+  const tgRibAGeo = new THREE.BoxGeometry(1.45, 1.45, 0.26);
+  const tgRibBGeo = new THREE.BoxGeometry(0.26, 1.45, 1.45);
+  const tgBeamGeo = new THREE.CylinderGeometry(0.32, 0.75, 15, 10, 1, true);
+  for (let i = 0; i < 14; i++) {
+    const g = new THREE.Group();
+    const bx = new THREE.Mesh(tgGeo, tgBoxMat);
+    const r1 = new THREE.Mesh(tgRibAGeo, tgRibMat);
+    const r2 = new THREE.Mesh(tgRibBGeo, tgRibMat);
+    const beam = new THREE.Mesh(tgBeamGeo, tgBeamMat);
+    beam.position.y = 7.5;
+    g.add(bx, r1, r2, beam);
+    g.visible = false;
+    scene.add(g);
+    teamGiftPool.push(g);
+  }
+
+  teamBaseGroups.push(
+    makeBaseZone(0xff4252, 0x991122), // Red Elves Base
+    makeBaseZone(0x38e66d, 0x0f7a34)  // Green Grinches Base
+  );
 }
 
 function buildHazardsAndPickups(map) {
@@ -1265,15 +1360,45 @@ export function updateGift(gs, meshes, timeSec, dt = 0.016) {
     }
   }
 
-  // Update flying snowballs
+  // Update flying snowballs / Team Blaster Bolts
   const sbs = isPlaying && gs.sb ? gs.sb : [];
   for (let i = 0; i < snowballPool.length; i++) {
     const m = snowballPool[i];
     if (i < sbs.length) {
+      const team = sbs[i][3] || 0;
       m.visible = true;
-      m.position.set(sbs[i][1] * SCALE, 1.45, sbs[i][2] * SCALE);
+      m.material = team === 1 ? sbRedMat : team === 2 ? sbGreenMat : sbWhiteMat;
+      m.scale.setScalar(team ? 1.35 : 1.0);
+      m.position.set(sbs[i][1] * SCALE, 1.25, sbs[i][2] * SCALE);
     } else {
       m.visible = false;
+    }
+  }
+
+  // Update Team Mode Multiple Gifts
+  const tgs = isPlaying && gs.m === "team" && gs.tg ? gs.tg : [];
+  for (let i = 0; i < teamGiftPool.length; i++) {
+    const g = teamGiftPool[i];
+    if (i < tgs.length) {
+      g.visible = true;
+      g.position.set(tgs[i][0] * SCALE, 1.1 + Math.sin(timeSec * 3.2 + i) * 0.25, tgs[i][1] * SCALE);
+      g.rotation.y = timeSec * 1.8 + i;
+    } else {
+      g.visible = false;
+    }
+  }
+
+  // Update Team Bases
+  const showBases = gs.m === "team" && gs.tb && (ph === "intro" || ph === "countdown" || isPlaying);
+  for (let i = 0; i < teamBaseGroups.length; i++) {
+    const bg = teamBaseGroups[i];
+    if (showBases && gs.tb[i]) {
+      const [bx, by] = gs.tb[i];
+      bg.group.visible = true;
+      bg.group.position.set(bx * SCALE, 0, by * SCALE);
+      bg.ring.material.opacity = 0.65 + Math.sin(timeSec * 4 + i) * 0.18;
+    } else {
+      bg.group.visible = false;
     }
   }
 

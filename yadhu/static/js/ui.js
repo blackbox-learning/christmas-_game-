@@ -153,9 +153,52 @@ export function updateMinimap(map, gs, me, yaw, lastPulseMs) {
     }
   }
 
-  // Search zone circle (when unheld)
+  // Team Bases & Multi-Gifts in Team Mode
+  if (gs.m === "team" && gs.tb) {
+    const colors = ["#ff4757", "#2ed573"];
+    for (let i = 0; i < gs.tb.length; i++) {
+      const [bx, by, br] = gs.tb[i];
+      mmCtx.fillStyle = i === 0 ? "rgba(255,71,87,0.28)" : "rgba(46,213,115,0.28)";
+      mmCtx.strokeStyle = colors[i];
+      mmCtx.lineWidth = 2;
+      mmCtx.beginPath();
+      mmCtx.arc(bx * sx, by * sy, Math.max(5, br * sx), 0, Math.PI * 2);
+      mmCtx.fill();
+      mmCtx.stroke();
+    }
+    if (ph === "playing" && gs.tg) {
+      mmCtx.fillStyle = "#ffd64f";
+      mmCtx.strokeStyle = "#ffffff";
+      mmCtx.lineWidth = 0.8;
+      for (const [gx, gy] of gs.tg) {
+        mmCtx.fillRect(gx * sx - 2.5, gy * sy - 2.5, 5, 5);
+        mmCtx.strokeRect(gx * sx - 2.5, gy * sy - 2.5, 5, 5);
+      }
+    }
+    if (ph === "playing") {
+      const myRow = gs.p.find((r) => r[0] === me);
+      const myTeam = myRow ? myRow[6] : 0;
+      for (const r of gs.p) {
+        const [pid, px, py, , , , pTeam, pCarry] = r;
+        if (pid === me) continue;
+        if (pTeam === myTeam || (pCarry || 0) > 0) {
+          mmCtx.fillStyle = pTeam === 1 ? "#ff6b7a" : "#44eb85";
+          mmCtx.beginPath();
+          mmCtx.arc(px * sx, py * sy, pCarry > 0 ? 3.8 : 2.6, 0, Math.PI * 2);
+          mmCtx.fill();
+          if (pCarry > 0) {
+            mmCtx.strokeStyle = "#ffd64f";
+            mmCtx.lineWidth = 1.2;
+            mmCtx.stroke();
+          }
+        }
+      }
+    }
+  }
+
+  // Search zone circle (when unheld in Krampus/Chaos modes)
   const [gx, gy, holderId] = gs.g;
-  if (ph === "playing" && !holderId && gs.z) {
+  if (ph === "playing" && gs.m !== "team" && !holderId && gs.z) {
     const [zx, zy, zr] = gs.z;
     const pulse = 0.55 + Math.sin(now * 0.005) * 0.25;
     mmCtx.fillStyle = "rgba(255, 80, 72, 0.16)";
@@ -405,7 +448,12 @@ function renderFeed() {
   }
   feedEl.innerHTML = feedItems
     .map((it) => {
-      const cls = it.kind.startsWith("krampus") ? " danger" : it.kind === "boost" ? " boost" : "";
+      const cls =
+        it.kind.startsWith("krampus") || it.kind === "ko" || it.kind === "bomb_boom"
+          ? " danger"
+          : it.kind === "boost" || it.kind === "extract"
+          ? " boost"
+          : "";
       return `<div class="feedLine${cls}">${it.text}</div>`;
     })
     .join("");
@@ -505,32 +553,54 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
 
     if (ph === "playing" && meMeta && !isSpec) {
       const [, stamina, , nearFire, boosted, stunned, dashCd, throwCd, chilled, dashing, portalCd, slipping] = meMeta;
+      const carry = meMeta[12] || 0;
+      const hp = meMeta[13] !== undefined ? meMeta[13] : 100;
+      const isTeam = mode === "team";
+      const cantAct = !isTeam && holderId === me;
+
       staminaWrap.style.display = "flex";
-      staminaFill.style.width = `${Math.max(0, Math.min(100, stamina))}%`;
-      staminaFill.style.background =
-        holderId === me
-          ? "#8c96a3"
-          : boosted
-          ? "linear-gradient(90deg, #4ef5c8, #ffe066)"
-          : "linear-gradient(90deg, #3ac7f2, #7ef9c8)";
-      const dashText = holderId === me ? "Dash: --" : dashCd > 0 ? `Dash: ${dashCd}s` : "Space: Dash Ready";
-      const throwText = holderId === me ? "Snowball: --" : throwCd > 0 ? `Snowball: ${throwCd}s` : "Click/F: Snowball";
-      staminaLabel.textContent = holderId === me
+      staminaFill.style.width = `${Math.max(0, Math.min(100, isTeam ? hp : stamina))}%`;
+      staminaFill.style.background = isTeam
+        ? hp > 50
+          ? "linear-gradient(90deg, #2ed573, #7bed9f)"
+          : hp > 25
+          ? "linear-gradient(90deg, #ffa502, #ffd32a)"
+          : "linear-gradient(90deg, #ff4757, #ff6b81)"
+        : cantAct
+        ? "#8c96a3"
+        : boosted
+        ? "linear-gradient(90deg, #4ef5c8, #ffe066)"
+        : "linear-gradient(90deg, #3ac7f2, #7ef9c8)";
+      const dashLabel = isTeam ? "Ram" : "Dash";
+      const dashText = cantAct ? "Dash: --" : dashCd > 0 ? `${dashLabel}: ${dashCd}s` : `Space: ${dashLabel}`;
+      const throwText = isTeam
+        ? throwCd > 0
+          ? "Blaster: Cooling"
+          : "Click/F: Blaster Ready"
+        : cantAct
+        ? "Snowball: --"
+        : throwCd > 0
+        ? `Snowball: ${throwCd}s`
+        : "Click/F: Snowball";
+      staminaLabel.textContent = isTeam
+        ? `❤️ HP ${hp}/100 · 🎁 ${carry}/3 · ⚡ ${stamina}% · ${dashText} · ${throwText}`
+        : cantAct
         ? "Carrying Cursed Gift (No Sprint/Dash)"
         : `Stamina ${stamina}% · ${dashText} · ${throwText}`;
 
       const selfRow = gs.p.find((r) => r[0] === me);
       const flags = selfRow ? selfRow[5] || 0 : 0;
       const chips = [];
+      if (isTeam && carry > 0) chips.push(`🎁 Carrying ${carry}/3 -> Deliver to Base!`);
       if (flags & 8) chips.push("❄️ Slippery Ice");
       if (flags & 16) chips.push("🌨️ Deep Snowdrift (Slow)");
       if (nearFire) chips.push("🔥 Bonfire Warmth (2x Stamina)");
       if (boosted) chips.push("⚡ Frost Boost!");
-      if (chilled) chips.push("🥶 Chilled (Slow)");
-      if (dashing) chips.push("💨 Snow Dash!");
+      if (chilled) chips.push(isTeam ? "⚡ Zapped!" : "🥶 Chilled (Slow)");
+      if (dashing) chips.push(isTeam ? "🏎️ Turbo Ram!" : "💨 Snow Dash!");
       if (slipping) chips.push("🍌 Slipping!");
       if (portalCd > 0) chips.push(`🌀 Portal: ${portalCd}s`);
-      if (stunned) chips.push("💫 Stunned by Krampus!");
+      if (stunned) chips.push(isTeam ? "💥 Kart Wrecked! Respawning..." : "💫 Stunned by Krampus!");
       statusChips.innerHTML = chips.map((c) => `<span class="chip">${c}</span>`).join("");
     } else {
       staminaWrap.style.display = "none";
@@ -549,9 +619,18 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
       nightBanner.style.display = "none";
     }
 
+    const selfRowNow = gs.p.find((r) => r[0] === me);
+    const myTeam = selfRowNow ? selfRowNow[6] : 0;
+    const myCarry = gs.me ? gs.me[12] || 0 : 0;
+    const myBaseName = myTeam === 1 ? "🔴 Red Elves Base (West)" : "🟢 Green Grinches Base (East)";
+
     const holderName = (gs.p.find((r) => r[0] === holderId) || [])[3];
     let giftLine;
-    if (holderId === me) {
+    if (mode === "team") {
+      giftLine = myCarry > 0
+        ? `🎁 Carrying ${myCarry}/3 Gifts — Race to ${myBaseName} (+${myCarry * 3} pts)!`
+        : `Drive Karts · Scoop glowing Gifts (up to 3) & deliver to ${myBaseName}!`;
+    } else if (holderId === me) {
       if (mode === "chaos" && gs.fb !== null) {
         giftLine = `💣 FRUITCAKE FUSE: ${gs.fb.toFixed(1)}s — PASS IT BEFORE IT BLOWS!`;
       } else if (gs.sh && gs.sh[2]) {

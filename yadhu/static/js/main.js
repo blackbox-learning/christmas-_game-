@@ -1,10 +1,13 @@
 import {
   initAudio,
+  playBlasterShot,
   playBoing,
+  playBoltHit,
   playBoost,
   playDash,
   playExplosion,
   playJingleBells,
+  playKartRam,
   playKrampusRoar,
   playNightEvent,
   playPickup,
@@ -133,7 +136,8 @@ initInput({
   onDash: (ddx, ddz) => {
     const gs = latestSnapshot();
     const meMeta = gs && gs.me ? gs.me : null;
-    if (meMeta && gs.g[2] !== getSessionState().me && meMeta[6] <= 0 && meMeta[1] >= 22) {
+    const isTeam = gs && gs.m === "team";
+    if (meMeta && (isTeam || gs.g[2] !== getSessionState().me) && meMeta[6] <= 0 && meMeta[1] >= 22) {
       playDash();
       const mine = meshes.get(getSessionState().me);
       if (mine) {
@@ -145,8 +149,10 @@ initInput({
   onThrow: (tx, tz) => {
     const gs = latestSnapshot();
     const meMeta = gs && gs.me ? gs.me : null;
-    if (meMeta && gs.g[2] !== getSessionState().me && meMeta[7] <= 0) {
-      playSnowballThrow();
+    const isTeam = gs && gs.m === "team";
+    if (meMeta && (isTeam || gs.g[2] !== getSessionState().me) && meMeta[7] <= 0) {
+      if (isTeam) playBlasterShot();
+      else playSnowballThrow();
     }
     sendThrow(tx, tz);
   },
@@ -181,7 +187,8 @@ function frame(now) {
   const { dx, dz, sprint } = getMoveVector();
   stepLocalPrediction(dx, dz, sprint, dt);
 
-  updatePlayers(samplePlayers(dt), scene, dt, camera.position, holderId);
+  const isTeamMode = Boolean(gs && gs.m === "team");
+  updatePlayers(samplePlayers(dt), scene, dt, camera.position, holderId, isTeamMode);
 
   camTarget = meshes.get(me);
   const isSpec = gs && gs.me ? Boolean(gs.me[2]) : false;
@@ -229,6 +236,19 @@ function frame(now) {
       } else if (kind === "snowball") {
         playSnowballHit();
         triggerSnowPuff(ex, ey, 0xe8f6ff);
+      } else if (kind === "bolt_hit") {
+        playBoltHit();
+        triggerSnowPuff(ex, ey, 0xffd24d);
+      } else if (kind === "ko") {
+        playExplosion();
+        triggerSnowPuff(ex, ey, 0xff5a36);
+        triggerScreenShake(0.95, 0.42);
+        triggerFlash("#ff5a36", 0.35);
+      } else if (kind === "kart_ram") {
+        playKartRam();
+        triggerSnowPuff(ex, ey, 0xffe066);
+        triggerScreenShake(0.75, 0.35);
+        triggerFlash("#ffe066", 0.28);
       } else if (kind === "frosty_boing") {
         playBoing();
         triggerSnowPuff(ex, ey, 0x52d8ff);

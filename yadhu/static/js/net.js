@@ -129,11 +129,15 @@ function resolveLocalCollisions(state) {
   state.y = Math.min(b.maxY - R, Math.max(b.minY + R, state.y));
 }
 
-function stepPhysics(state, dx, dy, sprint, dt, isHolder, hasBoost, isChilled) {
+function stepPhysics(state, dx, dy, sprint, dt, isHolder, hasBoost, isChilled, mode = "krampus", carry = 0) {
   const onIce = isOnLakeLocal(state.x, state.y);
   const inDrift = inSnowdriftLocal(state.x, state.y);
 
   let speed = PHYSICS.speed;
+  if (mode === "team") {
+    speed *= PHYSICS.teamKartSpeedMult;
+    if (carry > 0) speed *= Math.pow(PHYSICS.teamKartCarrySlow, carry);
+  }
   if (isHolder) speed *= PHYSICS.holderSlow;
   else if (sprint) speed *= PHYSICS.sprintMult;
   if (inDrift) speed *= PHYSICS.snowdriftSlow;
@@ -205,11 +209,13 @@ function reconcile(snap) {
 
   // Replay unacknowledged local steps from authoritative position
   const sim = { x: self[1], y: self[2], vx: pred.vx, vy: pred.vy };
-  const isHolder = snap.g[2] === me;
+  const mode = snap.m || "krampus";
+  const isHolder = mode !== "team" && snap.g[2] === me;
+  const carry = meMeta[12] || 0;
   for (let i = 0; i < pendingInputs.length; i++) {
     const inp = pendingInputs[i];
     const canSprint = inp.sprint && !isHolder && stamina > 2;
-    stepPhysics(sim, inp.dx, inp.dy, canSprint, inp.dt, isHolder, Boolean(boosted), Boolean(chilled));
+    stepPhysics(sim, inp.dx, inp.dy, canSprint, inp.dt, isHolder, Boolean(boosted), Boolean(chilled), mode, carry);
   }
 
   const dx = sim.x - pred.x;
@@ -294,6 +300,8 @@ function openSocket() {
       s: m.s,
       h: m.h,
       ts: m.ts || null,
+      tb: m.tb || null,
+      tg: m.tg || null,
       fb: m.fb !== undefined ? m.fb : null,
       b: m.b || null,
       k: m.k || null,
@@ -398,9 +406,11 @@ export function stepLocalPrediction(dx, dz, sprint, dt) {
   if (ph === "intro" || ph === "countdown" || ph === "round_end" || isSpec || stunned || dashing || slipping) {
     return;
   }
-  const isHolder = gs.g[2] === me;
+  const mode = gs.m || "krampus";
+  const isHolder = mode !== "team" && gs.g[2] === me;
+  const carry = gs.me[12] || 0;
   const canSprint = sprint && !isHolder && stamina > 2;
-  stepPhysics(pred, dx, dz, canSprint, dt, isHolder, Boolean(boosted), Boolean(chilled));
+  stepPhysics(pred, dx, dz, canSprint, dt, isHolder, Boolean(boosted), Boolean(chilled), mode, carry);
   pendingInputs.push({ seq: inputSeq, dx, dy: dz, sprint: canSprint, dt });
   if (pendingInputs.length > 60) pendingInputs.shift();
 
@@ -439,7 +449,7 @@ export function samplePlayers(dt = 0.016) {
 
   const prev = new Map(a.p.map((r) => [r[0], r]));
   const seenRemote = new Set();
-  const res = b.p.map(([id, x, y, n, c, flags, team]) => {
+  const res = b.p.map(([id, x, y, n, c, flags, team, carry, hp]) => {
     if (id === me && pred.ready) {
       return {
         id,
@@ -447,6 +457,8 @@ export function samplePlayers(dt = 0.016) {
         color: c,
         flags: flags || 0,
         team: team || 0,
+        carry: carry || 0,
+        hp: hp !== undefined ? hp : 100,
         x: pred.x + pred.errX,
         z: pred.y + pred.errY,
       };
@@ -475,6 +487,8 @@ export function samplePlayers(dt = 0.016) {
       color: c,
       flags: flags || 0,
       team: team || 0,
+      carry: carry || 0,
+      hp: hp !== undefined ? hp : 100,
       x: sm.x,
       z: sm.z,
     };
