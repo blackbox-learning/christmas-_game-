@@ -39,6 +39,8 @@ class Room:
             "msg": "",
         }
         self.gift = {"x": 0.0, "y": 0.0, "holder": 0, "protect_until": 0.0, "held_since": 0.0}
+        self.team_gifts: list[dict] = []
+        self.next_tg_id = 1
         self.bomb_left = cfg.chaos_bomb_fuse_s
         self.zone_offset = (0.0, 0.0)
         self.sleigh = None
@@ -73,6 +75,44 @@ class Room:
         c1 = sum(1 for p in self.players.values() if p.get("team") == 1)
         c2 = sum(1 for p in self.players.values() if p.get("team") == 2)
         return 1 if c1 <= c2 else 2
+
+    def spawn_for_team(self, team: int) -> tuple[float, float]:
+        if self.mode != "team" or team not in (1, 2):
+            return self.game_map.spawn_point()
+        bx, by = self.cfg.team_base_1 if team == 1 else self.cfg.team_base_2
+        for _ in range(20):
+            ang = random.uniform(0.0, math.tau)
+            dist = random.uniform(15.0, 58.0)
+            sx = bx + math.cos(ang) * dist
+            sy = by + math.sin(ang) * dist
+            if is_spot_clear(sx, sy, self.cfg.player_radius + 4.0, self.game_map):
+                return sx, sy
+        return bx, by
+
+    def _team_gift_spot(self) -> tuple[float, float]:
+        b1x, b1y = self.cfg.team_base_1
+        b2x, b2y = self.cfg.team_base_2
+        for _ in range(40):
+            gx, gy = self.game_map.free_spot()
+            if math.hypot(gx - b1x, gy - b1y) >= 650.0 and math.hypot(gx - b2x, gy - b2y) >= 650.0:
+                return gx, gy
+        return self.game_map.free_spot()
+
+    def _spawn_team_gifts(self) -> None:
+        self.team_gifts = []
+        for _ in range(self.cfg.team_gift_count):
+            gx, gy = self._team_gift_spot()
+            self.team_gifts.append({"id": self.next_tg_id, "x": gx, "y": gy})
+            self.next_tg_id += 1
+
+    def _spill_player_gifts(self, p: dict) -> int:
+        count = int(p.get("carry", 0))
+        p["carry"] = 0
+        for _ in range(count):
+            nx, ny = self.game_map.nearby_clear_spot(p["x"], p["y"], min_r=45.0, max_r=135.0)
+            self.team_gifts.append({"id": self.next_tg_id, "x": nx, "y": ny})
+            self.next_tg_id += 1
+        return count
 
     def _award_points(self, pid: int, pts: int) -> None:
         s = self.scores.get(pid)
@@ -115,6 +155,18 @@ class Room:
             self.shrine = {"name": "Village Square", "x": 3800.0, "y": 2460.0, "active": False, "progress": 0.0}
 
     def _build_sleigh_path(self) -> dict:
+        if self.mode == "team":
+            # Fly straight along the main valley road so both Red & Green bases see Santa drop gifts!
+            return {
+                "sx": round(self.cfg.team_base_1[0] - 120.0),
+                "sy": round(self.cfg.team_base_1[1] + random.uniform(-50.0, 50.0)),
+                "ox": round(self.game_map.width * 0.50),
+                "oy": round(self.game_map.height * 0.50 + random.uniform(-120.0, 120.0)),
+                "ex": round(self.cfg.team_base_2[0] + 900.0),
+                "ey": round(self.cfg.team_base_2[1] + random.uniform(-60.0, 60.0)),
+                "drop_t": self.cfg.sleigh_drop_t,
+                "dur": self.cfg.intro_s,
+            }
         gx, gy = self.gift["x"], self.gift["y"]
         # Start right behind West Gate so Santa passes directly in front of every player's camera!
         sx = self.game_map.spawn_center_x - 160.0
@@ -137,7 +189,13 @@ class Room:
     def drop_held_gift(self, pid: int) -> None:
         """Drop the gift at the player's current position if they were holding it."""
         p = self.players.get(pid)
-        if p and self.gift["holder"] == pid:
+        if not p:
+            return
+        if self.mode == "team":
+            if p.get("carry", 0) > 0:
+                self._spill_player_gifts(p)
+            return
+        if self.gift["holder"] == pid:
             self.gift["x"], self.gift["y"] = p["x"], p["y"]
             self.gift["holder"] = 0
             self.gift["protect_until"] = 0.0
@@ -150,7 +208,7 @@ class Room:
             or not p["online"]
             or p["spectator"]
             or self.game["phase"] != "playing"
-            or self.gift["holder"] == pid
+            or (self.mode != "team" and self.gift["holder"] == pid)
             or now < p["stun_until"]
             or now < p["dash_cd"]
             or p["stamina"] < self.cfg.dash_stamina_cost
@@ -171,7 +229,7 @@ class Room:
             or not p["online"]
             or p["spectator"]
             or self.game["phase"] != "playing"
-            or self.gift["holder"] == pid
+            or (self.mode != "team" and self.gift["holder"] == pid)
             or now < p["stun_until"]
             or now < p["throw_cd"]
         ):
@@ -180,16 +238,28 @@ class Room:
         if length < 0.05:
             return
         ux, uy = tx / length, ty / length
-        cd = self.cfg.chaos_snowball_cd_s if self.mode == "chaos" else self.cfg.snowball_cooldown_s
+        if self.mode == "team":
+            cd = self.cfg.team_blaster_cd_s
+            spd = self.cfg.team_blaster_speed
+            ttl = self.cfg.team_blaster_ttl_s
+        elif self.mode == "chaos":
+            cd = self.cfg.chaos_snowball_cd_s
+            spd = self.cfg.snowball_speed
+            ttl = self.cfg.snowball_ttl_s
+        else:
+            cd = self.cfg.snowball_cooldown_s
+            spd = self.cfg.snowball_speed
+            ttl = self.cfg.snowball_ttl_s
         p["throw_cd"] = now + cd
         self.snowballs.append({
             "id": self.next_sb_id,
             "owner": pid,
+            "team": p.get("team", 0),
             "x": p["x"] + ux * 18.0,
             "y": p["y"] + uy * 18.0,
-            "vx": ux * self.cfg.snowball_speed,
-            "vy": uy * self.cfg.snowball_speed,
-            "until": now + self.cfg.snowball_ttl_s,
+            "vx": ux * spd,
+            "vy": uy * spd,
+            "until": now + ttl,
         })
         self.next_sb_id += 1
 
@@ -200,9 +270,13 @@ class Room:
         self.game["until"] = now + self.cfg.intro_s
         self.game["msg"] = ""
         for i, p in self.players.items():
-            p["x"], p["y"] = self.game_map.spawn_point()
+            p["x"], p["y"] = self.spawn_for_team(p.get("team", 0))
             p["vx"] = p["vy"] = 0.0
             p["stamina"] = self.cfg.stamina_max
+            p["hp"] = self.cfg.team_max_hp
+            p["carry"] = 0
+            p["respawn_at"] = 0.0
+            p["ram_cd"] = 0.0
             p["stun_until"] = 0.0
             p["boost_until"] = 0.0
             p["chilled_until"] = 0.0
@@ -239,6 +313,10 @@ class Room:
         self.pulse = {"seq": 0, "x": 0.0, "y": 0.0, "next_at": 0.0}
         self.latest_event = None
         self.respawn_gift()
+        if self.mode == "team":
+            self._spawn_team_gifts()
+        else:
+            self.team_gifts = []
         self.sleigh = self._build_sleigh_path()
 
     def start_game(self, now: float) -> None:
@@ -250,6 +328,17 @@ class Room:
         self.start_round(now)
 
     def end_round(self, now: float, extracted_by: int = 0) -> None:
+        if self.mode == "team":
+            t1, t2 = self.team_scores[1], self.team_scores[2]
+            if t1 > t2:
+                self.game["msg"] = f"🔴 Red Elves lead round {self.game['round']}! ({t1} - {t2})"
+            elif t2 > t1:
+                self.game["msg"] = f"🟢 Green Grinches lead round {self.game['round']}! ({t2} - {t1})"
+            else:
+                self.game["msg"] = f"Tied score at the end of round {self.game['round']}! ({t1} - {t2})"
+            self.game["phase"] = "round_end"
+            self.game["until"] = now + self.cfg.result_s
+            return
         if extracted_by and extracted_by in self.scores:
             self._award_points(extracted_by, self.cfg.extract_points)
             team_tag = ""
@@ -300,8 +389,8 @@ class Room:
             self.emit_event(NIGHT_EVENT_MSGS[kind], f"event_{kind}", self.game_map.width / 2, self.game_map.height / 2)
 
     def _update_shrine(self, now: float, dt: float) -> bool:
-        if self.mode == "chaos":
-            return False  # Chaos mode is pure hot-potato survival/extraction-free madness
+        if self.mode in ("chaos", "team"):
+            return False  # Chaos is hot-potato; Team mode delivers multiple gifts to team bases
         if not self.shrine["active"] and now - self.game["play_start"] >= self.cfg.shrine_activate_s:
             self.shrine["active"] = True
             self.emit_event(
@@ -405,22 +494,47 @@ class Room:
 
             hit = False
             owner = self.players.get(sb["owner"])
+            hit_radius = self.cfg.snowball_radius + self.cfg.player_radius + (6.0 if self.mode == "team" else 0.0)
             for pid, p in self.players.items():
-                if pid == sb["owner"] or not p["online"] or p["spectator"]:
+                if pid == sb["owner"] or not p["online"] or p["spectator"] or now < p["stun_until"]:
                     continue
                 if self.mode == "team" and owner and owner.get("team") == p.get("team"):
                     continue
-                if math.hypot(p["x"] - sb["x"], p["y"] - sb["y"]) <= self.cfg.snowball_radius + self.cfg.player_radius:
-                    if self.mode in ("team", "chaos"):
+                if math.hypot(p["x"] - sb["x"], p["y"] - sb["y"]) <= hit_radius:
+                    owner_name = owner["name"] if owner else "Someone"
+                    if self.mode == "team":
+                        p["hp"] = max(0, int(p.get("hp", self.cfg.team_max_hp)) - self.cfg.team_blaster_dmg)
+                        if p["hp"] <= 0:
+                            dropped = self._spill_player_gifts(p)
+                            p["stun_until"] = now + self.cfg.team_respawn_s
+                            p["respawn_at"] = now + self.cfg.team_respawn_s
+                            self._award_points(sb["owner"], self.cfg.team_ko_pts)
+                            drop_note = f" (Dropped {dropped}🎁!)" if dropped else ""
+                            self.emit_event(
+                                f'💥 {owner_name} wrecked {p["name"]}\'s kart! (+{self.cfg.team_ko_pts}){drop_note}',
+                                "ko",
+                                p["x"],
+                                p["y"],
+                            )
+                        else:
+                            p["chilled_until"] = now + 0.35
+                            self.emit_event(
+                                f'🔫 {owner_name} zapped {p["name"]}! ({p["hp"]} HP)',
+                                "bolt_hit",
+                                sb["x"],
+                                sb["y"],
+                            )
+                        hit = True
+                        break
+                    if self.mode == "chaos":
                         p["slip_until"] = now + self.cfg.slip_dur_s
                     else:
                         p["chilled_until"] = now + self.cfg.snowball_slow_dur_s
-                    owner_name = owner["name"] if owner else "Someone"
                     extra = ""
                     if pid == self.gift["holder"]:
                         self._award_points(sb["owner"], self.cfg.snowball_holder_pts)
                         extra = f" (+{self.cfg.snowball_holder_pts} pt)"
-                    verb = "slipped up" if self.mode in ("team", "chaos") else "pelted"
+                    verb = "slipped up" if self.mode == "chaos" else "pelted"
                     self.emit_event(f'😂 {owner_name} {verb} {p["name"]}!{extra}', "snowball", sb["x"], sb["y"])
                     hit = True
                     break
@@ -510,6 +624,8 @@ class Room:
                         self.gift["protect_until"] = 0.0
                         self.gift["held_since"] = 0.0
                         self._reset_zone_offset()
+                    if self.mode == "team" and p.get("carry", 0) > 0:
+                        self._spill_player_gifts(p)
                     k["pause_until"] = now + 1.8
                     self.emit_event(f'⛄ Frosty YEETED {p["name"]}!', "frosty_boing", p["x"], p["y"])
                     break
@@ -536,6 +652,120 @@ class Room:
                     k["pause_until"] = now + 1.4
                     self.emit_event(f'Krampus swiped {p["name"]}!', "krampus_swipe", p["x"], p["y"])
                     break
+
+    def _update_team_gifts(self, now: float, dt: float) -> None:
+        # 1. Respawn wrecked karts at their team base
+        for pid, p in self.players.items():
+            if not p["online"] or p["spectator"]:
+                continue
+            if p.get("respawn_at", 0.0) > 0.0 and now >= p["respawn_at"]:
+                p["respawn_at"] = 0.0
+                p["hp"] = self.cfg.team_max_hp
+                p["stun_until"] = 0.0
+                p["slip_until"] = 0.0
+                p["x"], p["y"] = self.spawn_for_team(p.get("team", 0))
+                p["vx"] = p["vy"] = 0.0
+
+        # 2. Kart Turbo-Dash ramming knocks opponents back & spills 1 carried gift
+        pids = list(self.players.keys())
+        for idx_a, aid in enumerate(pids):
+            pa = self.players[aid]
+            if not pa["online"] or pa["spectator"] or now < pa["stun_until"]:
+                continue
+            for bid in pids[idx_a + 1:]:
+                pb = self.players[bid]
+                if not pb["online"] or pb["spectator"] or now < pb["stun_until"]:
+                    continue
+                if pa.get("team") == pb.get("team"):
+                    continue
+                if math.hypot(pa["x"] - pb["x"], pa["y"] - pb["y"]) > 38.0:
+                    continue
+                a_dash = now < pa["dash_until"] and now >= pa.get("ram_cd", 0.0)
+                b_dash = now < pb["dash_until"] and now >= pb.get("ram_cd", 0.0)
+                if not a_dash and not b_dash:
+                    continue
+                rammer, victim, rid = (pa, pb, aid) if a_dash else (pb, pa, bid)
+                rammer["ram_cd"] = now + 0.9
+                ang = math.atan2(victim["y"] - rammer["y"], victim["x"] - rammer["x"])
+                victim["x"] += math.cos(ang) * self.cfg.team_ram_knockback
+                victim["y"] += math.sin(ang) * self.cfg.team_ram_knockback
+                resolve_player_bounds_and_obstacles(victim, self.game_map, self.cfg.player_radius, iterations=2)
+                victim["slip_until"] = now + self.cfg.slip_dur_s
+                victim["hp"] = max(0, int(victim.get("hp", self.cfg.team_max_hp)) - self.cfg.team_blaster_dmg)
+                dropped = 0
+                if victim["hp"] <= 0:
+                    dropped = self._spill_player_gifts(victim)
+                    victim["stun_until"] = now + self.cfg.team_respawn_s
+                    victim["respawn_at"] = now + self.cfg.team_respawn_s
+                    self._award_points(rid, self.cfg.team_ko_pts)
+                elif victim.get("carry", 0) > 0:
+                    victim["carry"] -= 1
+                    nx, ny = self.game_map.nearby_clear_spot(victim["x"], victim["y"], min_r=45.0, max_r=120.0)
+                    self.team_gifts.append({"id": self.next_tg_id, "x": nx, "y": ny})
+                    self.next_tg_id += 1
+                    dropped = 1
+                drop_txt = f" (Dropped {dropped}🎁!)" if dropped else ""
+                self.emit_event(
+                    f'🏎️ {rammer["name"]} RAMMED {victim["name"]}!{drop_txt}',
+                    "kart_ram",
+                    victim["x"],
+                    victim["y"],
+                )
+
+        # 3. Collect loose gifts into kart rack & deliver at home Team Base
+        remaining: list[dict] = []
+        for g in self.team_gifts:
+            picked = False
+            for pid, p in self.players.items():
+                if (
+                    p["online"]
+                    and not p["spectator"]
+                    and now >= p["stun_until"]
+                    and p.get("carry", 0) < self.cfg.team_carry_max
+                    and math.hypot(p["x"] - g["x"], p["y"] - g["y"]) <= self.cfg.team_gift_pick_r
+                ):
+                    p["carry"] += 1
+                    picked = True
+                    self.emit_event(
+                        f'🎁 {p["name"]} scooped a Gift! ({p["carry"]}/{self.cfg.team_carry_max})',
+                        "pickup",
+                        g["x"],
+                        g["y"],
+                    )
+                    break
+            if not picked:
+                remaining.append(g)
+        self.team_gifts = remaining
+
+        for pid, p in self.players.items():
+            if not p["online"] or p["spectator"] or now < p["stun_until"]:
+                continue
+            carry = int(p.get("carry", 0))
+            if carry <= 0:
+                continue
+            team = p.get("team", 0)
+            if team not in (1, 2):
+                continue
+            bx, by = self.cfg.team_base_1 if team == 1 else self.cfg.team_base_2
+            if math.hypot(p["x"] - bx, p["y"] - by) <= self.cfg.team_base_radius:
+                pts = carry * self.cfg.team_gift_deliver_pts
+                p["carry"] = 0
+                p["hp"] = min(self.cfg.team_max_hp, int(p.get("hp", self.cfg.team_max_hp)) + 35)
+                self._award_points(pid, pts)
+                base_name = "Red Elves Base" if team == 1 else "Green Grinches Base"
+                self.emit_event(
+                    f'🎄 {p["name"]} delivered {carry} Gift(s) to {base_name}! (+{pts} pts)',
+                    "extract",
+                    bx,
+                    by,
+                )
+
+        # 4. Replenish active gifts around the village
+        total_carried = sum(int(p.get("carry", 0)) for p in self.players.values() if p["online"])
+        while len(self.team_gifts) + total_carried < self.cfg.team_gift_count:
+            gx, gy = self._team_gift_spot()
+            self.team_gifts.append({"id": self.next_tg_id, "x": gx, "y": gy})
+            self.next_tg_id += 1
 
     def update_gift(self, now: float, dt: float) -> None:
         gift = self.gift
@@ -635,7 +865,7 @@ class Room:
                 if not p["online"] or p["spectator"]:
                     continue
 
-                is_holder = self.gift["holder"] == i
+                is_holder = self.mode != "team" and self.gift["holder"] == i
                 stunned = now < p["stun_until"]
                 slipping = now < p["slip_until"]
                 dashing = now < p["dash_until"] and not stunned and not slipping
@@ -654,6 +884,11 @@ class Room:
                     p["stamina"] = min(self.cfg.stamina_max, p["stamina"] + regen * dt)
 
                 speed = self.cfg.speed
+                if self.mode == "team":
+                    speed *= self.cfg.team_kart_speed_mult
+                    carry = p.get("carry", 0)
+                    if carry > 0:
+                        speed *= (self.cfg.team_kart_carry_slow ** carry)
                 if is_holder:
                     speed *= self.cfg.holder_slow
                 elif dashing:
@@ -710,7 +945,10 @@ class Room:
             self._update_portals(now)
             self._update_boosts_and_bonuses(now)
             self._update_snowballs(now, dt)
-            self.update_gift(now, dt)
+            if self.mode == "team":
+                self._update_team_gifts(now, dt)
+            else:
+                self.update_gift(now, dt)
             self._update_npc(now, dt)
             if not self._update_shrine(now, dt) and now >= game["until"]:
                 self.end_round(now)
@@ -747,7 +985,17 @@ class Room:
         base: dict = {
             "m": self.mode,
             "p": [
-                [i, round(p["x"], 1), round(p["y"], 1), p["name"], p["color"], self._player_flags(p, now), p.get("team", 0)]
+                [
+                    i,
+                    round(p["x"], 1),
+                    round(p["y"], 1),
+                    p["name"],
+                    p["color"],
+                    self._player_flags(p, now),
+                    p.get("team", 0),
+                    p.get("carry", 0),
+                    p.get("hp", self.cfg.team_max_hp),
+                ]
                 for i, p in self.players.items()
                 if p["online"] and not p["spectator"]
             ],
@@ -768,6 +1016,9 @@ class Room:
 
         if self.mode == "team":
             base["ts"] = [self.team_scores[1], self.team_scores[2]]
+            b1x, b1y = self.cfg.team_base_1
+            b2x, b2y = self.cfg.team_base_2
+            base["tb"] = [[round(b1x), round(b1y), round(self.cfg.team_base_radius)], [round(b2x), round(b2y), round(self.cfg.team_base_radius)]]
 
         if self.latest_event:
             base["ev"] = self.latest_event
@@ -790,7 +1041,7 @@ class Room:
             k = self.krampus
             npc_kind = 1 if self.mode == "krampus" else 2  # 1=Krampus, 2=Frosty Bouncer
             base["k"] = [round(k["x"], 1), round(k["y"], 1), 1 if k["enraged"] else 0, 1 if now < k["pause_until"] else 0, npc_kind]
-            if self.mode != "chaos":
+            if self.mode not in ("chaos", "team"):
                 base["sh"] = [
                     round(self.shrine["x"]),
                     round(self.shrine["y"]),
@@ -799,22 +1050,25 @@ class Room:
                     max(0, math.ceil(self.cfg.shrine_activate_s - (now - game["play_start"]))),
                     self.shrine["name"],
                 ]
+            if self.mode == "team":
+                base["tg"] = [[round(tg["x"]), round(tg["y"])] for tg in self.team_gifts]
             if self.mode == "chaos" and self.gift["holder"] != 0:
                 base["fb"] = round(max(0.0, self.bomb_left), 1)
             if self.snowballs:
-                base["sb"] = [[sb["id"], round(sb["x"], 1), round(sb["y"], 1)] for sb in self.snowballs]
+                base["sb"] = [[sb["id"], round(sb["x"], 1), round(sb["y"], 1), sb.get("team", 0)] for sb in self.snowballs]
             ready_bg = [[round(bg["x"]), round(bg["y"])] for bg in self.bonus_gifts if now >= bg["ready_at"]]
             if ready_bg:
                 base["bg"] = ready_bg
             active_ev = self._active_night_event(now)
             if active_ev:
                 base["ne"] = [active_ev, max(1, math.ceil(self.night_event["until"] - now))]
-            if self.gift["holder"] == 0:
-                zx, zy, zr = self.current_search_zone(now)
-                if zr > 0:
-                    base["z"] = [round(zx), round(zy), zr]
-            elif self.pulse["seq"] > 0:
-                base["pu"] = [self.pulse["seq"], round(self.pulse["x"]), round(self.pulse["y"])]
+            if self.mode != "team":
+                if self.gift["holder"] == 0:
+                    zx, zy, zr = self.current_search_zone(now)
+                    if zr > 0:
+                        base["z"] = [round(zx), round(zy), zr]
+                elif self.pulse["seq"] > 0:
+                    base["pu"] = [self.pulse["seq"], round(self.pulse["x"]), round(self.pulse["y"])]
 
         return base
 
@@ -827,7 +1081,9 @@ class Room:
         holder_id = g["holder"]
         prot = 1 if now < g["protect_until"] else 0
 
-        if holder_id != 0:
+        if self.mode == "team":
+            gift_field = [None, None, 0, 0]
+        elif holder_id != 0:
             holder = self.players.get(holder_id)
             hx = holder["x"] if holder else g["x"]
             hy = holder["y"] if holder else g["y"]
@@ -863,6 +1119,8 @@ class Room:
                 1 if now < p["dash_until"] else 0,
                 round(max(0.0, p["portal_cd"] - now), 1),
                 1 if now < p["slip_until"] else 0,
+                p.get("carry", 0),
+                p.get("hp", self.cfg.team_max_hp),
             ]
         return json.dumps(payload)
 

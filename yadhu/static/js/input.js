@@ -6,6 +6,9 @@ let sensitivity = 1.0;
 let invertY = false;
 let settingsOpen = false;
 let introAutoLook = false;
+let fireHeld = false;
+let lastAutoFireMs = 0;
+let autoFireCtx = null;
 const keys = new Set();
 
 export function setInputSettings(opts) {
@@ -100,15 +103,25 @@ export function initInput({
     }
   });
   addEventListener("keyup", (e) => keys.delete(e.code));
-  addEventListener("blur", () => keys.clear());
+  addEventListener("blur", () => {
+    keys.clear();
+    fireHeld = false;
+  });
+
+  autoFireCtx = { domElement, getPhase, isConnected, onThrow };
 
   addEventListener("mousedown", (e) => {
     if (settingsOpen || e.button !== 0) return;
     if (document.pointerLockElement !== domElement) return;
+    fireHeld = true;
     if (getPhase() === "playing" && isConnected() && onThrow) {
       const aim = getAimDirection();
+      lastAutoFireMs = performance.now();
       onThrow(aim.fx, aim.fz);
     }
+  });
+  addEventListener("mouseup", (e) => {
+    if (e.button === 0) fireHeld = false;
   });
 
   hintEl.onclick = () => {
@@ -117,7 +130,10 @@ export function initInput({
   document.addEventListener("pointerlockchange", () => {
     const locked = document.pointerLockElement === domElement;
     hintEl.style.display = locked || !isPlaying() || settingsOpen ? "none" : "flex";
-    if (!locked) keys.clear();
+    if (!locked) {
+      keys.clear();
+      fireHeld = false;
+    }
   });
 
   addEventListener("mousemove", (e) => {
@@ -143,6 +159,22 @@ export function stepCameraInput(dt) {
     const q = (keys.has("KeyQ") ? 1 : 0) - (keys.has("KeyE") ? 1 : 0);
     if (q !== 0) introAutoLook = false;
     yaw += q * dt * 2;
+
+    if (
+      autoFireCtx &&
+      (fireHeld || keys.has("KeyF")) &&
+      autoFireCtx.getPhase() === "playing" &&
+      autoFireCtx.isConnected() &&
+      autoFireCtx.onThrow
+    ) {
+      const canFire = keys.has("KeyF") || document.pointerLockElement === autoFireCtx.domElement;
+      const nowMs = performance.now();
+      if (canFire && nowMs - lastAutoFireMs >= 160) {
+        lastAutoFireMs = nowMs;
+        const aim = getAimDirection();
+        autoFireCtx.onThrow(aim.fx, aim.fz);
+      }
+    }
   }
   return { yaw, pitch };
 }

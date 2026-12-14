@@ -439,6 +439,57 @@ function playHeartbeat(strength) {
   });
 }
 
+export function playBlasterShot() {
+  if (!ctx || !masterGain || ctx.state !== "running") return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = "sawtooth";
+  osc.frequency.setValueAtTime(920, now);
+  osc.frequency.exponentialRampToValueAtTime(220, now + 0.11);
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.exponentialRampToValueAtTime(0.11, now + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+  osc.connect(g);
+  g.connect(masterGain);
+  osc.start(now);
+  osc.stop(now + 0.13);
+}
+
+export function playBoltHit() {
+  if (!ctx || !masterGain || ctx.state !== "running") return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(520, now);
+  osc.frequency.exponentialRampToValueAtTime(160, now + 0.09);
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.exponentialRampToValueAtTime(0.14, now + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.10);
+  osc.connect(g);
+  g.connect(masterGain);
+  osc.start(now);
+  osc.stop(now + 0.11);
+}
+
+export function playKartRam() {
+  if (!ctx || !masterGain || ctx.state !== "running") return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = "square";
+  osc.frequency.setValueAtTime(290, now);
+  osc.frequency.setValueAtTime(360, now + 0.07);
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.exponentialRampToValueAtTime(0.13, now + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.20);
+  osc.connect(g);
+  g.connect(masterGain);
+  osc.start(now);
+  osc.stop(now + 0.22);
+}
+
 // Quiet eerie Christmas music-box loop during play
 const MUSIC_NOTES = [440, 523.25, 659.25, 587.33, 523.25, 493.88, 440, 392];
 

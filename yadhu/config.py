@@ -48,6 +48,25 @@ class GameConfig:
     chaos_bomb_blast_r: float = 260.0
     chaos_hold_bonus_s: float = 4.0
 
+    # Team Kart Warfare (Elves vs Grinch)
+    team_gift_count: int = 8
+    team_carry_max: int = 3
+    team_gift_pick_r: float = 42.0
+    team_gift_deliver_pts: int = 3
+    team_ko_pts: int = 2
+    team_base_radius: float = 115.0
+    team_kart_speed_mult: float = 1.48
+    team_kart_carry_slow: float = 0.93
+    team_blaster_cd_s: float = 0.28
+    team_blaster_speed: float = 920.0
+    team_blaster_ttl_s: float = 0.90
+    team_blaster_dmg: int = 25
+    team_max_hp: int = 100
+    team_respawn_s: float = 2.6
+    team_ram_knockback: float = 180.0
+    team_base_1: tuple[float, float] = (560.0, 2700.0)
+    team_base_2: tuple[float, float] = (6640.0, 2680.0)
+
     # Bonus presents (risk/reward side objectives)
     bonus_gift_count: int = 3
     bonus_gift_pts: int = 2

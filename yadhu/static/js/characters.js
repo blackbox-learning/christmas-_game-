@@ -50,6 +50,17 @@ const GEO = {
   wristCuff: new THREE.TorusGeometry(0.115, 0.045, 5, 8),
   mitten: new THREE.SphereGeometry(0.135, 8, 6),
   mittenThumb: new THREE.SphereGeometry(0.055, 6, 6),
+  kartBody: new THREE.BoxGeometry(1.55, 0.44, 2.40),
+  kartHood: new THREE.BoxGeometry(1.25, 0.32, 0.90),
+  kartBumper: new THREE.BoxGeometry(1.70, 0.22, 0.26),
+  kartSpoiler: new THREE.BoxGeometry(1.52, 0.10, 0.34),
+  kartStrut: new THREE.BoxGeometry(0.12, 0.36, 0.14),
+  kartWheel: new THREE.CylinderGeometry(0.36, 0.36, 0.24, 10),
+  kartLamp: new THREE.SphereGeometry(0.11, 6, 6),
+  kartGun: new THREE.CylinderGeometry(0.08, 0.11, 0.95, 8),
+  kartRackGift: new THREE.BoxGeometry(0.46, 0.42, 0.46),
+  hpBarBg: new THREE.PlaneGeometry(1.85, 0.20),
+  hpBarFill: new THREE.PlaneGeometry(1.75, 0.13),
 };
 
 const MAT = {
@@ -68,6 +79,14 @@ const MAT = {
   belt: new THREE.MeshLambertMaterial({ color: 0x281e1a }),
   buckle: new THREE.MeshLambertMaterial({ color: 0xf0be4a, emissive: 0x3d2a05 }),
   fur: new THREE.MeshLambertMaterial({ color: 0xeaf1f8 }),
+  kartTire: new THREE.MeshLambertMaterial({ color: 0x1a1e24 }),
+  kartFrame: new THREE.MeshLambertMaterial({ color: 0x303947 }),
+  kartLamp: new THREE.MeshBasicMaterial({ color: 0xfff099 }),
+  kartGun: new THREE.MeshLambertMaterial({ color: 0xdfe6ee, emissive: 0x222a33 }),
+  rackGiftGold: new THREE.MeshLambertMaterial({ color: 0xffcc33, emissive: 0x774400 }),
+  rackGiftRed: new THREE.MeshLambertMaterial({ color: 0xe63946, emissive: 0x450b12 }),
+  rackGiftBlue: new THREE.MeshLambertMaterial({ color: 0x38bdf8, emissive: 0x0b3a55 }),
+  hpBg: new THREE.MeshBasicMaterial({ color: 0x0a111a, transparent: true, opacity: 0.78, depthTest: false }),
 };
 
 function makeLabel(text) {
@@ -306,10 +325,90 @@ function makePlayer(name, color, scene) {
   const label = makeLabel(name);
   group.add(label);
 
+  // Holiday Battle Kart (visible in Team mode)
+  const kart = new THREE.Group();
+  const hull = new THREE.Mesh(GEO.kartBody, coatMat);
+  hull.position.set(0, 0.50, 0.05);
+  const hood = new THREE.Mesh(GEO.kartHood, accentMat);
+  hood.position.set(0, 0.76, 0.85);
+  const frontBumper = new THREE.Mesh(GEO.kartBumper, MAT.buckle);
+  frontBumper.position.set(0, 0.42, 1.30);
+  const rearBumper = new THREE.Mesh(GEO.kartBumper, MAT.kartFrame);
+  rearBumper.position.set(0, 0.44, -1.22);
+  const spoiler = new THREE.Mesh(GEO.kartSpoiler, accentMat);
+  spoiler.position.set(0, 1.08, -1.08);
+  const strutL = new THREE.Mesh(GEO.kartStrut, MAT.kartFrame);
+  strutL.position.set(-0.55, 0.86, -1.06);
+  const strutR = strutL.clone();
+  strutR.position.x = 0.55;
+  const lampL = new THREE.Mesh(GEO.kartLamp, MAT.kartLamp);
+  lampL.position.set(-0.48, 0.72, 1.32);
+  const lampR = lampL.clone();
+  lampR.position.x = 0.48;
+
+  // Twin side Candy-Cane Blaster cannons
+  const gunL = new THREE.Mesh(GEO.kartGun, MAT.kartGun);
+  gunL.rotation.x = Math.PI / 2;
+  gunL.position.set(-0.88, 0.78, 0.55);
+  const gunR = gunL.clone();
+  gunR.position.x = 0.88;
+
+  // 4 rotating wheels
+  const wheelPositions = [
+    [-0.86, 0.36, 0.85],
+    [0.86, 0.36, 0.85],
+    [-0.88, 0.36, -0.82],
+    [0.88, 0.36, -0.82],
+  ];
+  const wheels = [];
+  for (const [wx, wy, wz] of wheelPositions) {
+    const w = new THREE.Mesh(GEO.kartWheel, MAT.kartTire);
+    w.rotation.z = Math.PI / 2;
+    w.position.set(wx, wy, wz);
+    kart.add(w);
+    wheels.push(w);
+  }
+
+  // Rear Gift Rack displaying carried gifts (0..3)
+  const rackMats = [MAT.rackGiftGold, MAT.rackGiftRed, MAT.rackGiftBlue];
+  const rackOffsets = [
+    [-0.28, 0.94, -0.78],
+    [0.28, 0.94, -0.78],
+    [0.0, 1.34, -0.78],
+  ];
+  const rackGifts = rackOffsets.map(([rx, ry, rz], idx) => {
+    const gBox = new THREE.Mesh(GEO.kartRackGift, rackMats[idx % rackMats.length]);
+    gBox.position.set(rx, ry, rz);
+    gBox.visible = false;
+    kart.add(gBox);
+    return gBox;
+  });
+
+  kart.add(hull, hood, frontBumper, rearBumper, spoiler, strutL, strutR, lampL, lampR, gunL, gunR);
+  kart.visible = false;
+  rig.add(kart);
+
+  // Floating Kart HP bar (shown when damaged in Team mode)
+  const hpGroup = new THREE.Group();
+  hpGroup.position.set(0, 3.15, 0);
+  const hpBg = new THREE.Mesh(GEO.hpBarBg, MAT.hpBg);
+  const hpFillMat = new THREE.MeshBasicMaterial({ color: 0x3ef58c, depthTest: false });
+  const hpFill = new THREE.Mesh(GEO.hpBarFill, hpFillMat);
+  hpFill.position.z = 0.01;
+  hpGroup.add(hpBg, hpFill);
+  hpGroup.visible = false;
+  group.add(hpGroup);
+
   scene.add(group);
   return {
     group,
     rig,
+    kart,
+    wheels,
+    rackGifts,
+    hpGroup,
+    hpFill,
+    hpFillMat,
     torso,
     headGroup,
     leftLeg,
@@ -331,7 +430,7 @@ function makePlayer(name, color, scene) {
 
 let prevHolderId = 0;
 
-export function updatePlayers(sampledPlayers, scene, dt, cameraPos, holderId = 0) {
+export function updatePlayers(sampledPlayers, scene, dt, cameraPos, holderId = 0, isTeamMode = false) {
   if (prevHolderId && holderId && holderId !== prevHolderId) {
     const robbed = meshes.get(prevHolderId);
     if (robbed) {
@@ -374,12 +473,60 @@ export function updatePlayers(sampledPlayers, scene, dt, cameraPos, holderId = 0
     const isHolder = p.id === holderId;
     const stunned = Boolean((p.flags || 0) & 1);
     const slipping = Boolean((p.flags || 0) & 128);
+    const carry = p.carry || 0;
+    const hp = p.hp !== undefined ? p.hp : 100;
+
+    m.kart.visible = isTeamMode;
+    for (let gi = 0; gi < m.rackGifts.length; gi++) {
+      m.rackGifts[gi].visible = isTeamMode && gi < carry;
+      if (m.rackGifts[gi].visible) {
+        m.rackGifts[gi].rotation.y = timeSec * 1.4 + gi;
+      }
+    }
+    if (isTeamMode && hp < 100 && hp > 0) {
+      m.hpGroup.visible = true;
+      const frac = Math.max(0.02, hp / 100);
+      m.hpFill.scale.x = frac;
+      m.hpFill.position.x = -(1 - frac) * 0.875;
+      m.hpFillMat.color.setHex(hp > 50 ? 0x45f59c : hp > 25 ? 0xffc83d : 0xff4545);
+      if (cameraPos) m.hpGroup.lookAt(cameraPos);
+    } else {
+      m.hpGroup.visible = false;
+    }
 
     if (m.flinchTimer > 0) {
       m.flinchTimer = Math.max(0, m.flinchTimer - dt);
     }
 
-    if (slipping) {
+    if (isTeamMode) {
+      // Driving Battle Kart pose + spinning wheels + spinout when hit/KO'd
+      for (const w of m.wheels) {
+        w.rotation.x += dt * Math.max(1.5, speed * 1.15);
+      }
+      if (slipping || stunned) {
+        m.rig.rotation.y += dt * (stunned ? 10.0 : 14.0);
+        m.rig.position.y = stunned ? 0 : Math.abs(Math.sin(timeSec * 12)) * 0.25;
+      } else {
+        m.rig.rotation.y = 0;
+        m.rig.position.y = speed > 1.0 ? Math.abs(Math.sin(timeSec * 22)) * 0.05 : 0;
+      }
+      m.torso.position.y = 1.05;
+      m.torso.rotation.set(0.06, 0, 0);
+      m.headGroup.rotation.x = 0;
+      m.leftLeg.hipPivot.rotation.x = -1.25;
+      m.rightLeg.hipPivot.rotation.x = -1.25;
+      m.leftLeg.kneePivot.rotation.x = 1.25;
+      m.rightLeg.kneePivot.rotation.x = 1.25;
+      m.leftArm.shoulderPivot.rotation.x = -1.15;
+      m.rightArm.shoulderPivot.rotation.x = -1.15;
+      m.leftArm.shoulderPivot.rotation.z = -0.18;
+      m.rightArm.shoulderPivot.rotation.z = 0.18;
+      m.leftArm.elbowPivot.rotation.x = -0.25;
+      m.rightArm.elbowPivot.rotation.x = -0.25;
+      m.scarfTailA.rotation.x = 0.35 + Math.min(0.6, speed * 0.04);
+      m.scarfTailB.rotation.x = 0.25 + Math.sin(timeSec * 14) * 0.12;
+      m.label.position.y = 4.05;
+    } else if (slipping) {
       // Hilarious spinning slip when hit by a Fruitcake snowball or Frosty boing
       m.rig.rotation.y += dt * 15.0;
       m.rig.position.y = Math.abs(Math.sin(timeSec * 14)) * 0.35;
@@ -498,6 +645,7 @@ export function updatePlayers(sampledPlayers, scene, dt, cameraPos, holderId = 0
       m.accentMat.dispose();
       m.mittenMat.dispose();
       m.trimMat.dispose();
+      m.hpFillMat.dispose();
       m.label.material.map.dispose();
       m.label.material.dispose();
       meshes.delete(id);

@@ -135,9 +135,9 @@ async def ws_endpoint(ws: WebSocket):
             return
         pid, room.next_id = room.next_id, room.next_id + 1
         name = name or f"P{pid}"
-        x, y = GAME_MAP.spawn_point()
-        mid_round = room.game["phase"] in ("intro", "countdown", "playing")
         team = room.assign_team()
+        x, y = room.spawn_for_team(team)
+        mid_round = room.game["phase"] in ("intro", "countdown", "playing")
         color = (
             "hsl(352,82%,54%)" if team == 1
             else "hsl(142,72%,44%)" if team == 2
@@ -153,6 +153,10 @@ async def ws_endpoint(ws: WebSocket):
             "sprint": False,
             "seq": 0,
             "stamina": CONFIG.stamina_max,
+            "hp": CONFIG.team_max_hp,
+            "carry": 0,
+            "respawn_at": 0.0,
+            "ram_cd": 0.0,
             "stun_until": 0.0,
             "boost_until": 0.0,
             "chilled_until": 0.0,
