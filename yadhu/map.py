@@ -1,4 +1,4 @@
-"""Map loading, spatial grid indexing, spawn selection, and gift drop zones."""
+"""Map loading, spatial grid indexing, hazard zones, spawn, and gift drop zones."""
 
 import json
 import math
@@ -22,17 +22,22 @@ class GiftZone:
 
 @dataclass(frozen=True)
 class GameMap:
-    """Authoritative 2D map data and spatial collision index loaded from JSON."""
+    """Authoritative 2D map data, hazards, and spatial collision index loaded from JSON."""
 
     width: int
     height: int
-    bounds: tuple[float, float, float, float]  # min_x, min_y, max_x, max_y
+    bounds: tuple[float, float, float, float]
     spawn_x: int
     spawn_y: int
     spawn_w: int
     spawn_h: int
     spawn_center_x: float
     spawn_center_y: float
+    krampus_spawn: tuple[float, float]
+    lake: tuple[float, float, float, float] | None  # x, y, rx, ry
+    snowdrifts: tuple[tuple[float, float, float], ...]
+    bonfires: tuple[tuple[float, float, float], ...]  # x, y, aura_r
+    boost_spots: tuple[tuple[float, float], ...]
     gift_edge_margin: float
     gift_min_spawn_dist: float
     gift_obstacle_margin: float
@@ -47,6 +52,20 @@ class GameMap:
             self.spawn_x + random.randint(0, self.spawn_w),
             self.spawn_y + random.randint(0, self.spawn_h),
         )
+
+    def is_on_lake(self, x: float, y: float) -> bool:
+        if not self.lake:
+            return False
+        lx, ly, rx, ry = self.lake
+        dx = (x - lx) / rx
+        dy = (y - ly) / ry
+        return dx * dx + dy * dy <= 1.0
+
+    def in_snowdrift(self, x: float, y: float) -> bool:
+        return any(math.hypot(x - sx, y - sy) <= sr for sx, sy, sr in self.snowdrifts)
+
+    def near_bonfire(self, x: float, y: float) -> bool:
+        return any(math.hypot(x - bx, y - by) <= br for bx, by, br in self.bonfires)
 
     def free_spot(self) -> tuple[float, float]:
         """Return a random open spot from valid gift zones, clear of all colliders."""
@@ -76,9 +95,22 @@ class GameMap:
             if is_spot_clear(x, y, margin, self):
                 return x, y
 
+    def nearby_clear_spot(self, ox: float, oy: float, min_r: float = 160.0, max_r: float = 260.0) -> tuple[float, float]:
+        """Return an open spot near (ox, oy) when Krampus knocks the gift loose."""
+        min_x, min_y, max_x, max_y = self.bounds
+        margin = self.gift_obstacle_margin
+        for _ in range(40):
+            ang = random.uniform(0.0, math.tau)
+            dist = random.uniform(min_r, max_r)
+            nx = min(max_x - margin, max(min_x + margin, ox + math.cos(ang) * dist))
+            ny = min(max_y - margin, max(min_y + margin, oy + math.sin(ang) * dist))
+            if is_spot_clear(nx, ny, margin, self):
+                return nx, ny
+        return self.free_spot()
+
 
 def load_map(path: Path = MAP_DATA_PATH, cell_size: int = CONFIG.spatial_cell_size) -> GameMap:
-    """Load map geometry, zones, and build the spatial collision grid from JSON."""
+    """Load map geometry, hazards, zones, and build the spatial collision grid from JSON."""
     raw = json.loads(path.read_text(encoding="utf-8"))
     width = int(raw["width"])
     height = int(raw["height"])
@@ -86,13 +118,33 @@ def load_map(path: Path = MAP_DATA_PATH, cell_size: int = CONFIG.spatial_cell_si
     bounds = (float(b["minX"]), float(b["minY"]), float(b["maxX"]), float(b["maxY"]))
     spawn = raw["spawn"]
     gift = raw["giftDrop"]
+    ks = raw.get("krampusSpawn", {"x": width * 0.82, "y": height * 0.5})
+
+    lake_raw = raw.get("lake")
+    lake = (
+        (float(lake_raw["x"]), float(lake_raw["y"]), float(lake_raw["rx"]), float(lake_raw["ry"]))
+        if lake_raw
+        else None
+    )
+
+    snowdrifts = tuple(
+        (float(s["x"]), float(s["y"]), float(s["r"]))
+        for s in raw.get("snowdrifts", [])
+    )
+    bonfires = tuple(
+        (float(bf["x"]), float(bf["y"]), float(bf.get("r", 120)))
+        for bf in raw.get("bonfires", [])
+    )
+    boost_spots = tuple(
+        (float(bs["x"]), float(bs["y"]))
+        for bs in raw.get("boosts", [])
+    )
 
     grid = SpatialGrid(width, height, cell_size=cell_size)
     box_colliders: list[BoxCollider] = []
     circle_colliders: list[CircleCollider] = []
     cid = 1
 
-    # Legacy fallback if "obstacles" is present alongside or instead of buildings/walls
     box_sources = raw.get("buildings", []) + raw.get("walls", []) + raw.get("obstacles", [])
     for item in box_sources:
         col = BoxCollider(
@@ -119,8 +171,19 @@ def load_map(path: Path = MAP_DATA_PATH, cell_size: int = CONFIG.spatial_cell_si
         circle_colliders.append(col)
         grid.insert(col)
 
+    for item in raw.get("bonfires", []):
+        col = CircleCollider(
+            cid=cid,
+            x=float(item["x"]),
+            y=float(item["y"]),
+            r=float(item.get("collideR", 22)),
+            kind="bonfire",
+        )
+        cid += 1
+        circle_colliders.append(col)
+        grid.insert(col)
+
     for item in raw.get("trees", []):
-        # Match physical collision tightly to the visible tree trunk (~0.7 3D units)
         col = CircleCollider(
             cid=cid,
             x=float(item["x"]),
@@ -147,6 +210,11 @@ def load_map(path: Path = MAP_DATA_PATH, cell_size: int = CONFIG.spatial_cell_si
         spawn_h=int(spawn["h"]),
         spawn_center_x=float(spawn["centerX"]),
         spawn_center_y=float(spawn["centerY"]),
+        krampus_spawn=(float(ks["x"]), float(ks["y"])),
+        lake=lake,
+        snowdrifts=snowdrifts,
+        bonfires=bonfires,
+        boost_spots=boost_spots,
         gift_edge_margin=float(gift["edgeMargin"]),
         gift_min_spawn_dist=float(gift["minSpawnDist"]),
         gift_obstacle_margin=float(gift["obstacleMargin"]),

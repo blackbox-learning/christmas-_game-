@@ -4,13 +4,38 @@ const home = document.getElementById("home");
 const nameInput = document.getElementById("nameInput");
 const codeInput = document.getElementById("codeInput");
 const homeMsg = document.getElementById("homeMsg");
+const topLeft = document.getElementById("topLeft");
 const roomTag = document.getElementById("roomTag");
-const qualityBtn = document.getElementById("qualityBtn");
-const qualityOpts = Array.from(document.querySelectorAll(".qopt"));
-const perfStatsEl = document.getElementById("perfStats");
+const pingTag = document.getElementById("pingTag");
 const hud = document.getElementById("hud");
+const feedEl = document.getElementById("feed");
 const center = document.getElementById("center");
 const board = document.getElementById("board");
+const staminaWrap = document.getElementById("staminaWrap");
+const staminaFill = document.getElementById("staminaFill");
+const staminaLabel = document.getElementById("staminaLabel");
+const statusChips = document.getElementById("statusChips");
+const specBanner = document.getElementById("specBanner");
+const vignette = document.getElementById("vignette");
+const flashOverlay = document.getElementById("flashOverlay");
+const lobbyPanel = document.getElementById("lobbyPanel");
+const lobbyCode = document.getElementById("lobbyCode");
+const lobbyPlayers = document.getElementById("lobbyPlayers");
+const lobbyHint = document.getElementById("lobbyHint");
+const lobbyStartBtn = document.getElementById("lobbyStartBtn");
+const roundPanel = document.getElementById("roundPanel");
+const roundTitle = document.getElementById("roundTitle");
+const roundMsg = document.getElementById("roundMsg");
+const roundStatsBody = document.getElementById("roundStatsBody");
+const roundCountdown = document.getElementById("roundCountdown");
+const roundAgainBtn = document.getElementById("roundAgainBtn");
+const settingsModal = document.getElementById("settingsModal");
+const sensSlider = document.getElementById("sensSlider");
+const invertChk = document.getElementById("invertChk");
+const volSlider = document.getElementById("volSlider");
+const muteChk = document.getElementById("muteChk");
+const qualityOpts = Array.from(document.querySelectorAll(".qopt"));
+const perfStatsEl = document.getElementById("perfStats");
 const minimap = document.getElementById("minimap");
 const mmCtx = minimap.getContext("2d");
 export const hintEl = document.getElementById("hint");
@@ -19,8 +44,11 @@ const mmss = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 let showPerf = false;
 let prevPhase = "lobby";
 let goBannerUntil = 0;
+let flashAlpha = 0;
+let flashColor = "#ffffff";
+const feedItems = [];
+let lastEventSeq = 0;
 
-// Cached offscreen static backdrop for the minimap
 let mapBackdrop = null;
 let cachedMapRef = null;
 
@@ -34,11 +62,10 @@ function ensureMinimapBackdrop(map) {
   const sx = minimap.width / map.width;
   const sy = minimap.height / map.height;
 
-  ctx.fillStyle = "#102133";
+  ctx.fillStyle = "#0c1826";
   ctx.fillRect(0, 0, minimap.width, minimap.height);
 
-  // Roads
-  ctx.strokeStyle = "rgba(170, 196, 224, 0.25)";
+  ctx.strokeStyle = "rgba(170, 196, 224, 0.24)";
   ctx.lineCap = "round";
   for (const p of map.paths || []) {
     ctx.lineWidth = Math.max(2, p.width * sx);
@@ -48,23 +75,13 @@ function ensureMinimapBackdrop(map) {
     ctx.stroke();
   }
 
-  // Frozen lake
   if (map.lake) {
-    ctx.fillStyle = "rgba(88, 165, 224, 0.55)";
+    ctx.fillStyle = "rgba(88, 165, 224, 0.52)";
     ctx.beginPath();
-    ctx.ellipse(
-      map.lake.x * sx,
-      map.lake.y * sy,
-      map.lake.rx * sx,
-      map.lake.ry * sy,
-      0,
-      0,
-      Math.PI * 2
-    );
+    ctx.ellipse(map.lake.x * sx, map.lake.y * sy, map.lake.rx * sx, map.lake.ry * sy, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Buildings & landmarks
   for (const b of map.buildings || []) {
     ctx.fillStyle =
       b.type === "church"
@@ -74,13 +91,11 @@ function ensureMinimapBackdrop(map) {
         : "rgba(140, 162, 186, 0.65)";
     ctx.fillRect(b.x * sx, b.y * sy, Math.max(2, b.w * sx), Math.max(2, b.h * sy));
   }
-  for (const lm of map.landmarks || []) {
-    if (lm.type === "well") {
-      ctx.fillStyle = "#95b0ca";
-      ctx.beginPath();
-      ctx.arc(lm.x * sx, lm.y * sy, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
+  for (const bf of map.bonfires || []) {
+    ctx.fillStyle = "#ff8a30";
+    ctx.beginPath();
+    ctx.arc(bf.x * sx, bf.y * sy, 2.2, 0, Math.PI * 2);
+    ctx.fill();
   }
 }
 
@@ -90,7 +105,7 @@ export function updateMinimap(map, gs, me, yaw, lastPulseMs) {
     return;
   }
   const ph = gs.s[0];
-  const visible = ph === "intro" || ph === "countdown" || ph === "playing" || ph === "round_end";
+  const visible = ph === "intro" || ph === "countdown" || ph === "playing";
   minimap.style.display = visible ? "block" : "none";
   if (!visible) return;
 
@@ -102,13 +117,22 @@ export function updateMinimap(map, gs, me, yaw, lastPulseMs) {
   const sy = minimap.height / map.height;
   const now = performance.now();
 
+  // Ready Frost Boost markers
+  if (ph === "playing" && gs.b && map.boosts) {
+    for (let i = 0; i < map.boosts.length; i++) {
+      if (!gs.b[i]) continue;
+      mmCtx.fillStyle = "#4ef5c8";
+      mmCtx.fillRect(map.boosts[i].x * sx - 1.5, map.boosts[i].y * sy - 1.5, 3, 3);
+    }
+  }
+
   // Search zone circle (when unheld)
   const [gx, gy, holderId] = gs.g;
   if (ph === "playing" && !holderId && gs.z) {
     const [zx, zy, zr] = gs.z;
     const pulse = 0.55 + Math.sin(now * 0.005) * 0.25;
-    mmCtx.fillStyle = "rgba(72, 232, 184, 0.16)";
-    mmCtx.strokeStyle = `rgba(88, 245, 196, ${pulse})`;
+    mmCtx.fillStyle = "rgba(255, 80, 72, 0.16)";
+    mmCtx.strokeStyle = `rgba(255, 110, 96, ${pulse})`;
     mmCtx.lineWidth = 1.6;
     mmCtx.beginPath();
     mmCtx.arc(zx * sx, zy * sy, zr * sx, 0, Math.PI * 2);
@@ -116,7 +140,6 @@ export function updateMinimap(map, gs, me, yaw, lastPulseMs) {
     mmCtx.stroke();
   }
 
-  // Exact gift marker ONLY if revealed or held
   if (ph === "playing" && gx !== null && gy !== null) {
     mmCtx.fillStyle = "#ffd64f";
     mmCtx.strokeStyle = "#ffffff";
@@ -127,7 +150,6 @@ export function updateMinimap(map, gs, me, yaw, lastPulseMs) {
     mmCtx.stroke();
   }
 
-  // Periodic holder pulse ping ring on minimap
   if (ph === "playing" && holderId && gs.pu && lastPulseMs > 0) {
     const age = (now - lastPulseMs) / 1000;
     if (age >= 0 && age < 4.0) {
@@ -140,7 +162,7 @@ export function updateMinimap(map, gs, me, yaw, lastPulseMs) {
     }
   }
 
-  // Own position & facing direction ONLY (never draw other players)
+  // Own position & facing direction ONLY (never draw other players or Krampus)
   const self = gs.p.find((r) => r[0] === me);
   if (self) {
     const px = self[1] * sx;
@@ -149,7 +171,7 @@ export function updateMinimap(map, gs, me, yaw, lastPulseMs) {
     mmCtx.save();
     mmCtx.translate(px, py);
     mmCtx.rotate(dirAngle);
-    mmCtx.fillStyle = "#ff5964";
+    mmCtx.fillStyle = "#48d8ff";
     mmCtx.strokeStyle = "#ffffff";
     mmCtx.lineWidth = 1.2;
     mmCtx.beginPath();
@@ -164,34 +186,121 @@ export function updateMinimap(map, gs, me, yaw, lastPulseMs) {
   }
 }
 
+export function triggerFlash(color = "#ffd966", alpha = 0.38) {
+  flashColor = color;
+  flashAlpha = alpha;
+}
+
+export function stepOverlays(dt, krampusDist, phase) {
+  if (flashAlpha > 0) {
+    flashAlpha = Math.max(0, flashAlpha - dt * 1.4);
+    flashOverlay.style.background = flashColor;
+    flashOverlay.style.opacity = flashAlpha.toFixed(3);
+  } else {
+    flashOverlay.style.opacity = "0";
+  }
+
+  if (phase === "playing" && krampusDist < 75) {
+    const danger = Math.max(0, Math.min(1, 1 - krampusDist / 75));
+    const pulse = 0.72 + Math.sin(performance.now() * (0.008 + danger * 0.012)) * 0.28;
+    vignette.style.opacity = (danger * 0.85 * pulse).toFixed(3);
+  } else {
+    vignette.style.opacity = "0";
+  }
+}
+
 export function syncQualityUI(q) {
-  const label = QUALITY_PRESETS[q]?.label || "Medium";
-  qualityBtn.textContent = `Quality: ${label}`;
   for (const btn of qualityOpts) {
     btn.classList.toggle("active", btn.dataset.q === q);
   }
 }
 
-export function initUI({ initialRoom, initialQuality, onQualityChange, onEnter }) {
+export function initUI({
+  initialRoom,
+  initialQuality,
+  initialSettings,
+  onQualityChange,
+  onSettingsChange,
+  onEnter,
+  onStart,
+  onLeave,
+  onSettingsToggle,
+}) {
   nameInput.value = localStorage.getItem("name") || "";
   codeInput.value = initialRoom || "";
   syncQualityUI(initialQuality);
 
-  const cycleOrder = ["low", "medium", "high"];
-  let currentQ = initialQuality;
-
-  function selectQuality(q) {
-    currentQ = onQualityChange(q);
-    syncQualityUI(currentQ);
-  }
+  let settings = { ...initialSettings };
+  sensSlider.value = String(settings.sensitivity);
+  invertChk.checked = settings.invertY;
+  volSlider.value = String(settings.volume);
+  muteChk.checked = settings.muted;
 
   for (const btn of qualityOpts) {
-    btn.onclick = () => selectQuality(btn.dataset.q);
+    btn.onclick = () => {
+      const applied = onQualityChange(btn.dataset.q);
+      syncQualityUI(applied);
+    };
   }
-  qualityBtn.onclick = (e) => {
+
+  const pushSettings = () => {
+    settings = {
+      sensitivity: parseFloat(sensSlider.value),
+      invertY: invertChk.checked,
+      volume: parseFloat(volSlider.value),
+      muted: muteChk.checked,
+    };
+    onSettingsChange(settings);
+  };
+  sensSlider.oninput = pushSettings;
+  invertChk.onchange = pushSettings;
+  volSlider.oninput = pushSettings;
+  muteChk.onchange = pushSettings;
+
+  function openSettings(open) {
+    settingsModal.style.display = open ? "flex" : "none";
+    onSettingsToggle(open);
+    if (open && document.pointerLockElement) document.exitPointerLock();
+  }
+  document.getElementById("settingsBtn").onclick = (e) => {
     e.stopPropagation();
-    const next = cycleOrder[(cycleOrder.indexOf(currentQ) + 1) % cycleOrder.length];
-    selectQuality(next);
+    openSettings(settingsModal.style.display !== "flex");
+  };
+  document.getElementById("closeSettingsBtn").onclick = () => openSettings(false);
+
+  const doLeave = () => {
+    lobbyPanel.style.display = "none";
+    roundPanel.style.display = "none";
+    topLeft.style.display = "none";
+    staminaWrap.style.display = "none";
+    specBanner.style.display = "none";
+    minimap.style.display = "none";
+    hintEl.style.display = "none";
+    vignette.style.opacity = "0";
+    flashOverlay.style.opacity = "0";
+    hud.textContent = "";
+    center.textContent = "";
+    board.textContent = "";
+    feedItems.length = 0;
+    feedEl.innerHTML = "";
+    home.style.display = "flex";
+    if (document.pointerLockElement) document.exitPointerLock();
+    onLeave();
+  };
+  document.getElementById("leaveBtn").onclick = doLeave;
+  document.getElementById("lobbyLeaveBtn").onclick = doLeave;
+  document.getElementById("roundLeaveBtn").onclick = doLeave;
+
+  lobbyStartBtn.onclick = () => onStart();
+  roundAgainBtn.onclick = () => onStart();
+
+  document.getElementById("copyCodeBtn").onclick = async () => {
+    const code = lobbyCode.textContent.trim();
+    try {
+      await navigator.clipboard.writeText(code);
+      document.getElementById("copyCodeBtn").textContent = "Copied!";
+      setTimeout(() => (document.getElementById("copyCodeBtn").textContent = "Copy code"), 1500);
+    } catch {}
   };
 
   addEventListener("keydown", (e) => {
@@ -212,6 +321,7 @@ export function initUI({ initialRoom, initialQuality, onQualityChange, onEnter }
     }
     homeMsg.textContent = "";
     home.style.display = "none";
+    topLeft.style.display = "flex";
     onEnter({ name, create, roomCode: code });
   }
 
@@ -238,76 +348,180 @@ export function updatePerfStats(fps, stats) {
 
 export function showError(msg) {
   roomTag.textContent = "";
+  topLeft.style.display = "none";
+  lobbyPanel.style.display = "none";
+  roundPanel.style.display = "none";
   homeMsg.textContent = msg;
   home.style.display = "flex";
-  document.exitPointerLock();
+  if (document.pointerLockElement) document.exitPointerLock();
 }
 
 export function showRoom(room) {
   roomTag.textContent = "Room: " + room;
+  lobbyCode.textContent = room;
+  topLeft.style.display = "flex";
 }
 
-export function updateHUD(gs, me, room, playing, offline, onIntroStart) {
+function renderFeed() {
+  const now = performance.now();
+  while (feedItems.length && now - feedItems[0].at > 5500) {
+    feedItems.shift();
+  }
+  feedEl.innerHTML = feedItems
+    .map((it) => {
+      const cls = it.kind.startsWith("krampus") ? " danger" : it.kind === "boost" ? " boost" : "";
+      return `<div class="feedLine${cls}">${it.text}</div>`;
+    })
+    .join("");
+}
+
+export function updateHUD(gs, session, krampusDist, callbacks) {
+  const { me, room, playing, offline, pingMs } = session;
   let phase = "lobby";
+
+  if (pingMs !== null) {
+    pingTag.textContent = `${pingMs} ms`;
+    pingTag.style.color = pingMs < 80 ? "#8cf5b5" : pingMs < 160 ? "#ffd972" : "#ff8c8c";
+  } else {
+    pingTag.textContent = "-- ms";
+    pingTag.style.color = "#eaf2fb";
+  }
+
   if (gs) {
     const [gx, , holderId] = gs.g;
     const [ph, round, total, left, msg, scoreList] = gs.s;
     const isHost = gs.h === me;
     phase = ph;
 
-    if (ph === "intro" && prevPhase !== "intro" && onIntroStart) {
-      onIntroStart();
+    if (ph === "intro" && prevPhase !== "intro" && callbacks?.onIntroStart) {
+      callbacks.onIntroStart();
     }
     if (ph === "playing" && prevPhase === "countdown") {
       goBannerUntil = performance.now() + 1400;
     }
     prevPhase = ph;
 
+    // Event feed + visual/audio stings
+    if (gs.ev && gs.ev[0] !== lastEventSeq) {
+      lastEventSeq = gs.ev[0];
+      const [, evText, evKind, ex, ey] = gs.ev;
+      feedItems.push({ text: evText, kind: evKind, at: performance.now() });
+      if (feedItems.length > 3) feedItems.shift();
+      if (callbacks?.onGameEvent) callbacks.onGameEvent(evKind, ex, ey);
+    }
+    renderFeed();
+
+    // Lobby screen
+    if (ph === "lobby") {
+      lobbyPanel.style.display = "flex";
+      lobbyCode.textContent = room;
+      lobbyPlayers.innerHTML = scoreList
+        .map(([n, , id]) => `<li><span>${id === me ? "▶ " : ""}${n}</span><span>${id === gs.h ? "👑 Host" : "Ready"}</span></li>`)
+        .join("");
+      lobbyStartBtn.style.display = isHost ? "inline-block" : "none";
+      lobbyHint.textContent = isHost
+        ? "Press Start Game (or Enter) when everyone is in!"
+        : "Waiting for the host to start the game...";
+      if (document.pointerLockElement) document.exitPointerLock();
+    } else {
+      lobbyPanel.style.display = "none";
+    }
+
+    // Round-End & Game-Over screen
+    if (ph === "round_end" || ph === "game_over") {
+      roundPanel.style.display = "flex";
+      if (ph === "round_end") {
+        roundTitle.textContent = `Round ${round} / ${total}`;
+        roundMsg.textContent = msg;
+        roundCountdown.textContent = `${round >= total ? "Final results" : "Next round"} in ${Math.max(1, left)}s`;
+        roundAgainBtn.style.display = "none";
+      } else {
+        const top = scoreList[0];
+        const tie = scoreList[1] && top && scoreList[1][1] === top[1];
+        roundTitle.textContent = "Final Results";
+        roundMsg.textContent = !top ? "Game Over" : tie ? "It's a tie!" : `🏆 ${top[0]} wins the night!`;
+        roundCountdown.textContent = isHost ? "Click Play Again or press Enter." : "Waiting for the host...";
+        roundAgainBtn.style.display = isHost ? "inline-block" : "none";
+      }
+      roundStatsBody.innerHTML = scoreList
+        .map(([n, pts, id, hold]) => `<tr><td>${id === me ? "▶ " : ""}${n}</td><td>${pts}</td><td>${hold ?? 0}s</td></tr>`)
+        .join("");
+      if (document.pointerLockElement) document.exitPointerLock();
+    } else {
+      roundPanel.style.display = "none";
+    }
+
+    // Spectator & Stamina HUD
+    const meMeta = gs.me;
+    const isSpec = meMeta ? Boolean(meMeta[2]) : false;
+    specBanner.style.display = isSpec && ph === "playing" ? "block" : "none";
+
+    if (ph === "playing" && meMeta && !isSpec) {
+      const [, stamina, , nearFire, boosted, stunned] = meMeta;
+      staminaWrap.style.display = "flex";
+      staminaFill.style.width = `${Math.max(0, Math.min(100, stamina))}%`;
+      staminaFill.style.background =
+        holderId === me
+          ? "#8c96a3"
+          : boosted
+          ? "linear-gradient(90deg, #4ef5c8, #ffe066)"
+          : "linear-gradient(90deg, #3ac7f2, #7ef9c8)";
+      staminaLabel.textContent = holderId === me ? "Carrying Cursed Gift (No Sprint)" : `Shift: Sprint (${stamina}%)`;
+
+      const selfRow = gs.p.find((r) => r[0] === me);
+      const flags = selfRow ? selfRow[5] || 0 : 0;
+      const chips = [];
+      if (flags & 8) chips.push("❄️ Slippery Ice");
+      if (flags & 16) chips.push("🌨️ Deep Snowdrift (Slow)");
+      if (nearFire) chips.push("🔥 Bonfire Warmth (2x Stamina)");
+      if (boosted) chips.push("⚡ Frost Boost!");
+      if (stunned) chips.push("💫 Stunned by Krampus!");
+      statusChips.innerHTML = chips.map((c) => `<span class="chip">${c}</span>`).join("");
+    } else {
+      staminaWrap.style.display = "none";
+    }
+
     const holderName = (gs.p.find((r) => r[0] === holderId) || [])[3];
     let giftLine;
     if (holderId === me) {
-      giftLine = "YOU have the gift! Run!";
+      giftLine = krampusDist < 45 ? "YOU have the Cursed Gift! KRAMPUS IS RIGHT BEHIND YOU!" : "YOU have the Cursed Gift! Keep running!";
     } else if (holderId) {
-      giftLine = holderName + " has the gift! Chase them!";
+      giftLine = `${holderName} has the Cursed Gift! Chase them!`;
     } else if (gx !== null) {
-      giftLine = gs.z ? "The gift is right nearby! Grab it!" : "Gift location revealed! Grab it!";
+      giftLine = gs.z ? "The Cursed Gift is nearby! Grab it!" : "Cursed Gift revealed! Grab it!";
     } else {
-      giftLine = "Search inside the aurora zone!";
+      giftLine = "Search inside the crimson aurora zone!";
     }
+
     hud.textContent =
       ph === "playing"
         ? `Round ${round}/${total}  ·  ${mmss(left)}\n${giftLine}`
         : ph === "intro"
-        ? `Round ${round}/${total}  ·  Watch Santa's sleigh!`
+        ? `Round ${round}/${total}  ·  Look up at Santa!`
         : "";
 
-    if (ph === "lobby") {
-      center.textContent =
-        `Room ${room}\n` +
-        (isHost ? "Press Enter to start" : "Waiting for the host to start...");
-    } else if (ph === "intro") {
-      center.textContent = `Round ${round}\nWatch the sky!`;
+    if (ph === "intro") {
+      center.textContent = `Round ${round}\nLook up! Santa's sleigh is overhead!`;
     } else if (ph === "countdown") {
       center.textContent = `Get ready!\n${Math.max(1, left)}`;
     } else if (ph === "playing" && performance.now() < goBannerUntil) {
       center.textContent = "GO!";
-    } else if (ph === "round_end") {
-      center.textContent =
-        msg + `\n${round >= total ? "Final results" : "Next round"} in ${Math.max(1, left)}`;
-    } else if (ph === "game_over") {
-      const top = scoreList[0];
-      const tie = scoreList[1] && top && scoreList[1][1] === top[1];
-      center.textContent =
-        (!top ? "" : tie ? "It's a tie!" : `${top[0]} wins!`) +
-        (isHost ? "\nPress Enter to play again" : "\nWaiting for the host...");
     } else {
       center.textContent = "";
     }
 
+    if (ph === "lobby" || ph === "round_end" || ph === "game_over") {
+      hintEl.style.display = "none";
+    } else if (playing && settingsModal.style.display !== "flex" && !document.pointerLockElement) {
+      hintEl.style.display = "flex";
+    }
+
+    board.style.display = ph === "lobby" ? "none" : "block";
     board.textContent =
       "Scores\n" +
       scoreList.map(([n, p, id]) => `${id === me ? "▶ " : ""}${n}: ${p}`).join("\n");
   }
+
   if (playing && offline) {
     center.textContent = "Connection lost\nReconnecting...";
   }

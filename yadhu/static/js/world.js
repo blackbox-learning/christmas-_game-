@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CAMERA_DIST, QUALITY_PRESETS, SCALE, getSavedQuality } from "./config.js";
 import { createGablePrism, createGableRoofSlabs, mergeGeometries, placeGeo, tintGeometry } from "./geometry.js";
+import { createKrampus } from "./krampus.js";
 import { createSantaSleigh } from "./sleigh.js";
 
 export const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -9,17 +10,17 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
 export const scene = new THREE.Scene();
-const FOG_COLOR = 0x26384d;
+const FOG_COLOR = 0x162231;
 scene.background = new THREE.Color(FOG_COLOR);
 scene.fog = new THREE.FogExp2(FOG_COLOR, QUALITY_PRESETS.medium.fogDensity);
 
 export const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 950);
 
-// Dusk lighting: cool hemisphere + moonlight directional
-const hemiLight = new THREE.HemisphereLight(0x7394ba, 0x1b2634, 0.78);
+// Horror midnight dusk lighting: cold hemisphere + moonlight + player flashlight
+const hemiLight = new THREE.HemisphereLight(0x5b7ea8, 0x121923, 0.56);
 scene.add(hemiLight);
 
-const moonLight = new THREE.DirectionalLight(0xb8d0f2, 0.95);
+const moonLight = new THREE.DirectionalLight(0x9cb9e6, 0.80);
 moonLight.position.set(160, 240, 110);
 moonLight.shadow.mapSize.set(1024, 1024);
 moonLight.shadow.camera.near = 20;
@@ -32,14 +33,18 @@ moonLight.shadow.bias = -0.0008;
 scene.add(moonLight);
 scene.add(moonLight.target);
 
-// Dusk sky dome (vertical blue-grey gradient, unaffected by fog)
+const flashlight = new THREE.SpotLight(0xffe4b8, 38, 62, 0.48, 0.65, 1.4);
+scene.add(flashlight);
+scene.add(flashlight.target);
+
+// Midnight sky dome
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide,
   depthWrite: false,
   fog: false,
   uniforms: {
-    uTop: { value: new THREE.Color(0x0b1422) },
-    uMid: { value: new THREE.Color(0x1b2e44) },
+    uTop: { value: new THREE.Color(0x040812) },
+    uMid: { value: new THREE.Color(0x0e1a2b) },
     uHorizon: { value: new THREE.Color(FOG_COLOR) },
   },
   vertexShader: `
@@ -82,9 +87,10 @@ const extraPropsGroup = new THREE.Group();
 scene.add(extraPropsGroup);
 
 const lampPositions = [];
+const warmLightSpots = [];
 const pooledPointLights = [];
-for (let i = 0; i < 3; i++) {
-  const pl = new THREE.PointLight(0xff9b3d, 26, 30, 1.7);
+for (let i = 0; i < 4; i++) {
+  const pl = new THREE.PointLight(0xff9338, 28, 32, 1.65);
   pl.visible = false;
   scene.add(pl);
   pooledPointLights.push(pl);
@@ -100,12 +106,13 @@ export function applyQuality(q) {
   moonLight.castShadow = preset.shadows;
   scene.fog.density = preset.fogDensity;
   extraPropsGroup.visible = preset.extraProps;
+  flashlight.visible = Boolean(preset.flashlight);
 
   if (snowSystem) {
     snowSystem.geometry.setDrawRange(0, preset.snowCount);
   }
   for (let i = 0; i < pooledPointLights.length; i++) {
-    pooledPointLights[i].visible = i < preset.pointLights && lampPositions.length > 0;
+    pooledPointLights[i].visible = i < preset.pointLights && warmLightSpots.length > 0;
   }
   return key;
 }
@@ -650,7 +657,9 @@ function buildInstancedProps(map) {
     [1600, 2900], [3850, 2820], [4540, 2500],
   ];
   for (const [lx, ly] of lampCoords) {
-    lampPositions.push(new THREE.Vector3(lx * SCALE, 4.0, ly * SCALE));
+    const v = new THREE.Vector3(lx * SCALE + 0.65, 3.8, ly * SCALE);
+    lampPositions.push(v);
+    warmLightSpots.push(v);
   }
   const postGeo = mergeGeometries([
     placeGeo(new THREE.CylinderGeometry(0.16, 0.22, 4.4, 6), 0, 2.2, 0),
@@ -667,13 +676,13 @@ function buildInstancedProps(map) {
     lampPositions.length
   );
   lampPositions.forEach((lp, i) => {
-    dummy.position.set(lp.x, 0, lp.z);
+    dummy.position.set(lp.x - 0.65, 0, lp.z);
     dummy.rotation.set(0, 0, 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     lampPosts.setMatrixAt(i, dummy.matrix);
 
-    dummy.position.set(lp.x + 0.65, 3.9, lp.z);
+    dummy.position.set(lp.x, 3.9, lp.z);
     dummy.updateMatrix();
     lampBulbs.setMatrixAt(i, dummy.matrix);
   });
@@ -757,7 +766,95 @@ function registerCameraColliders(map) {
   }
 }
 
+const bonfireFlames = [];
+const boostMeshes = [];
+
+function buildHazardsAndPickups(map) {
+  // Deep snowdrifts (slow terrain)
+  const driftGeos = [];
+  for (const s of map.snowdrifts || []) {
+    const r = s.r * SCALE;
+    const mound = new THREE.CylinderGeometry(r * 0.72, r * 1.0, 0.55, 16);
+    placeGeo(mound, s.x * SCALE, 0.25, s.y * SCALE);
+    driftGeos.push(mound);
+  }
+  if (driftGeos.length) {
+    const driftMesh = new THREE.Mesh(
+      mergeGeometries(driftGeos),
+      new THREE.MeshLambertMaterial({ color: 0xdeecfa })
+    );
+    driftMesh.receiveShadow = true;
+    scene.add(driftMesh);
+  }
+
+  // Village bonfires (stamina warmth + Krampus slow)
+  bonfireFlames.length = 0;
+  const stoneRingMat = new THREE.MeshLambertMaterial({ color: 0x525c68 });
+  const logMat = new THREE.MeshLambertMaterial({ color: 0x3b2619 });
+  const flameOuterMat = new THREE.MeshBasicMaterial({ color: 0xff6e1a, transparent: true, opacity: 0.85 });
+  const flameInnerMat = new THREE.MeshBasicMaterial({ color: 0xffd24d, transparent: true, opacity: 0.92 });
+  const auraMat = new THREE.MeshBasicMaterial({
+    color: 0xff8c32,
+    transparent: true,
+    opacity: 0.18,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+
+  for (const bf of map.bonfires || []) {
+    const bx = bf.x * SCALE;
+    const bz = bf.y * SCALE;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.35, 6, 12), stoneRingMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(bx, 0.22, bz);
+
+    const log1 = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 2.2, 6), logMat);
+    log1.rotation.z = Math.PI / 2.2;
+    log1.position.set(bx, 0.35, bz);
+    const log2 = log1.clone();
+    log2.rotation.y = Math.PI / 2;
+
+    const flame = new THREE.Group();
+    flame.position.set(bx, 0.4, bz);
+    const outer = new THREE.Mesh(new THREE.ConeGeometry(0.95, 2.5, 7), flameOuterMat);
+    outer.position.y = 1.2;
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.7, 6), flameInnerMat);
+    inner.position.y = 0.9;
+    flame.add(outer, inner);
+    bonfireFlames.push(flame);
+
+    const aura = new THREE.Mesh(new THREE.RingGeometry(bf.r * SCALE - 0.5, bf.r * SCALE, 32), auraMat);
+    aura.rotation.x = -Math.PI / 2;
+    aura.position.set(bx, 0.05, bz);
+
+    scene.add(ring, log1, log2, flame, aura);
+    warmLightSpots.push(new THREE.Vector3(bx, 2.4, bz));
+  }
+
+  // Frost Boost pickups (peppermint/mint crystals)
+  boostMeshes.length = 0;
+  const pedMat = new THREE.MeshLambertMaterial({ color: 0x627385 });
+  const crystalMat = new THREE.MeshLambertMaterial({
+    color: 0x4ef5c8,
+    emissive: 0x1aa882,
+    emissiveIntensity: 1.4,
+  });
+  for (const bs of map.boosts || []) {
+    const bx = bs.x * SCALE;
+    const bz = bs.y * SCALE;
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.15, 0.5, 8), pedMat);
+    ped.position.set(bx, 0.25, bz);
+    scene.add(ped);
+
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 0), crystalMat);
+    crystal.position.set(bx, 1.85, bz);
+    scene.add(crystal);
+    boostMeshes.push(crystal);
+  }
+}
+
 let sleighController = null;
+let krampusController = null;
 let built = false;
 
 export async function buildWorld() {
@@ -769,8 +866,10 @@ export async function buildWorld() {
   buildGroundAndMountains(map);
   buildVillageStructures(map);
   buildInstancedProps(map);
+  buildHazardsAndPickups(map);
   initSnowParticles();
   sleighController = createSantaSleigh(scene, snowSystem.material.map);
+  krampusController = createKrampus(scene);
   applyQuality(currentQuality);
 }
 
@@ -852,8 +951,8 @@ const auroraMat = new THREE.ShaderMaterial({
     void main() {
       float wave = 0.65 + 0.35 * sin(vUv.x * 25.13 + uTime * 1.8) * cos(vUv.x * 12.56 - uTime * 1.1);
       float vert = pow(1.0 - vUv.y, 1.7) * smoothstep(0.0, 0.08, vUv.y);
-      vec3 col = mix(vec3(0.22, 0.92, 0.72), vec3(1.0, 0.84, 0.36), vUv.y * 0.6 + 0.15 * sin(uTime + vUv.x * 12.0));
-      gl_FragColor = vec4(col, vert * wave * 0.34);
+      vec3 col = mix(vec3(0.92, 0.22, 0.28), vec3(1.0, 0.72, 0.26), vUv.y * 0.65 + 0.15 * sin(uTime + vUv.x * 12.0));
+      gl_FragColor = vec4(col, vert * wave * 0.36);
     }
   `,
 });
@@ -866,9 +965,9 @@ auroraCurtain.position.y = 14;
 const auroraRing = new THREE.Mesh(
   new THREE.RingGeometry(0.955, 1.0, 48),
   new THREE.MeshBasicMaterial({
-    color: 0x52f2b8,
+    color: 0xff5a52,
     transparent: true,
-    opacity: 0.65,
+    opacity: 0.68,
     side: THREE.DoubleSide,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
@@ -955,6 +1054,56 @@ scene.add(sparklePoints);
 let sparkleIdx = 0;
 let sparkleEmitAccum = 0;
 
+// Snow puff bursts (on pickup, steal, Krampus hit) & camera shake
+const PUFF_N = 96;
+const puffPos = new Float32Array(PUFF_N * 3);
+const puffVel = new Float32Array(PUFF_N * 3);
+const puffLife = new Float32Array(PUFF_N);
+for (let i = 0; i < PUFF_N; i++) puffPos[i * 3 + 1] = -99;
+const puffGeo = new THREE.BufferGeometry();
+puffGeo.setAttribute("position", new THREE.BufferAttribute(puffPos, 3));
+const puffMat = new THREE.PointsMaterial({
+  map: createSnowflakeTexture(),
+  color: 0xffffff,
+  size: 1.15,
+  transparent: true,
+  opacity: 0.9,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  fog: false,
+});
+const puffPoints = new THREE.Points(puffGeo, puffMat);
+puffPoints.frustumCulled = false;
+scene.add(puffPoints);
+let puffIdx = 0;
+
+let shakeTimer = 0;
+let shakeIntensity = 0;
+
+export function triggerSnowPuff(serverX, serverY, colorHex = 0xffffff) {
+  const wx = serverX * SCALE;
+  const wz = serverY * SCALE;
+  puffMat.color.setHex(colorHex);
+  for (let i = 0; i < 28; i++) {
+    const i3 = puffIdx * 3;
+    const ang = Math.random() * Math.PI * 2;
+    const spd = 2.5 + Math.random() * 6.5;
+    puffPos[i3] = wx;
+    puffPos[i3 + 1] = 1.2 + Math.random() * 0.8;
+    puffPos[i3 + 2] = wz;
+    puffVel[i3] = Math.cos(ang) * spd;
+    puffVel[i3 + 1] = 2.5 + Math.random() * 5.0;
+    puffVel[i3 + 2] = Math.sin(ang) * spd;
+    puffLife[puffIdx] = 0.75;
+    puffIdx = (puffIdx + 1) % PUFF_N;
+  }
+}
+
+export function triggerScreenShake(intensity = 0.6, duration = 0.35) {
+  shakeIntensity = Math.max(shakeIntensity, intensity);
+  shakeTimer = Math.max(shakeTimer, duration);
+}
+
 export function updateGift(gs, meshes, timeSec, dt = 0.016) {
   const [gx, gy, holderId, prot] = gs.g;
   const [ph, round] = gs.s;
@@ -963,6 +1112,21 @@ export function updateGift(gs, meshes, timeSec, dt = 0.016) {
 
   if (sleighController) {
     sleighController.update(ph, round, gs.sl, dt);
+  }
+  if (krampusController) {
+    krampusController.update(gs.k, ph, dt, currentQuality !== "low");
+  }
+
+  // Update Frost Boost crystal visibility & spin
+  if (gs.b && boostMeshes.length) {
+    for (let i = 0; i < boostMeshes.length; i++) {
+      const m = boostMeshes[i];
+      m.visible = isPlaying && Boolean(gs.b[i]);
+      if (m.visible) {
+        m.rotation.y = timeSec * 2.4;
+        m.position.y = 1.75 + Math.sin(timeSec * 3.5 + i) * 0.25;
+      }
+    }
   }
 
   // Search zone aurora when unheld
@@ -1096,15 +1260,50 @@ export function updateGift(gs, meshes, timeSec, dt = 0.016) {
     sparkleGeo.attributes.position.needsUpdate = true;
   }
 
+  // Advance snow puff bursts
+  let anyPuff = false;
+  for (let i = 0; i < PUFF_N; i++) {
+    if (puffLife[i] > 0) {
+      anyPuff = true;
+      puffLife[i] -= dt;
+      const i3 = i * 3;
+      if (puffLife[i] <= 0) {
+        puffPos[i3 + 1] = -99;
+      } else {
+        puffVel[i3 + 1] -= 9.8 * dt;
+        puffPos[i3] += puffVel[i3] * dt;
+        puffPos[i3 + 1] = Math.max(0.1, puffPos[i3 + 1] + puffVel[i3 + 1] * dt);
+        puffPos[i3 + 2] += puffVel[i3 + 2] * dt;
+      }
+    }
+  }
+  puffPoints.visible = anyPuff;
+  if (anyPuff) puffGeo.attributes.position.needsUpdate = true;
+
   box.rotation.y = timeSec;
   box.visible = !prot || Math.floor(timeSec * 8) % 2 === 0;
 }
 
-export function updateEnvironment(dt, mine) {
+export function getKrampusDistance(mine) {
+  if (!mine || !krampusController) return 999;
+  const kp = krampusController.getPosition();
+  if (!kp) return 999;
+  return kp.distanceTo(mine.group.position);
+}
+
+export function updateEnvironment(dt, mine, yaw = 0) {
   skyDome.position.set(camera.position.x, 0, camera.position.z);
 
   if (millSailsGroup) {
     millSailsGroup.rotation.z += dt * 0.35;
+  }
+
+  // Flicker village bonfires
+  const nowSec = performance.now() / 1000;
+  for (let i = 0; i < bonfireFlames.length; i++) {
+    const f = bonfireFlames[i];
+    const s = 0.88 + Math.sin(nowSec * 14 + i * 2.1) * 0.14;
+    f.scale.set(0.95 + Math.cos(nowSec * 9 + i) * 0.08, s, 0.95);
   }
 
   // Update falling snow around the camera using modulo wrap
@@ -1133,6 +1332,20 @@ export function updateEnvironment(dt, mine) {
 
   const focusPos = mine ? mine.group.position : camera.position;
 
+  // Player lantern/flashlight piercing the midnight fog
+  if (mine && QUALITY_PRESETS[currentQuality].flashlight) {
+    flashlight.visible = true;
+    flashlight.position.set(focusPos.x, 2.4, focusPos.z);
+    flashlight.target.position.set(
+      focusPos.x - Math.sin(yaw) * 18,
+      0.8,
+      focusPos.z - Math.cos(yaw) * 18
+    );
+    flashlight.target.updateMatrixWorld();
+  } else {
+    flashlight.visible = false;
+  }
+
   // Keep High-quality directional shadow frustum centered near player
   if (QUALITY_PRESETS[currentQuality].shadows) {
     moonLight.position.set(focusPos.x + 80, 120, focusPos.z + 55);
@@ -1140,15 +1353,15 @@ export function updateEnvironment(dt, mine) {
     moonLight.target.updateMatrixWorld();
   }
 
-  // On High quality, attach the 3 pooled warm point lights to the nearest lamp posts
+  // Attach pooled warm point lights to nearest bonfires/lamps
   const activeLights = QUALITY_PRESETS[currentQuality].pointLights;
-  if (activeLights > 0 && lampPositions.length) {
-    const nearest = lampPositions
+  if (activeLights > 0 && warmLightSpots.length) {
+    const nearest = warmLightSpots
       .map((lp) => ({ lp, d2: focusPos.distanceToSquared(lp) }))
       .sort((a, b) => a.d2 - b.d2);
     for (let i = 0; i < pooledPointLights.length; i++) {
       if (i < activeLights && i < nearest.length) {
-        pooledPointLights[i].position.set(nearest[i].lp.x + 0.65, 3.8, nearest[i].lp.z);
+        pooledPointLights[i].position.copy(nearest[i].lp);
         pooledPointLights[i].visible = true;
       } else {
         pooledPointLights[i].visible = false;
@@ -1234,10 +1447,18 @@ export function updateCamera(mine, yaw, pitch, dt = 0.016) {
   }
 
   const lookY = ty + lookUp * 15.0;
+  let sx = 0;
+  let sy = 0;
+  if (shakeTimer > 0) {
+    shakeTimer = Math.max(0, shakeTimer - dt);
+    const mag = shakeIntensity * (shakeTimer / 0.35);
+    sx = (Math.random() - 0.5) * mag;
+    sy = (Math.random() - 0.5) * mag;
+  }
   camera.position.set(
-    tx + dirX * currentCamDist,
-    Math.max(0.85, ty + dirY * currentCamDist),
-    tz + dirZ * currentCamDist
+    tx + dirX * currentCamDist + sx,
+    Math.max(0.85, ty + dirY * currentCamDist + sy),
+    tz + dirZ * currentCamDist + sx
   );
   camera.lookAt(tx, lookY, tz);
 }
