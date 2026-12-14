@@ -3,11 +3,13 @@
 import asyncio
 import json
 import math
+import os
 import random
+import socket
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, WebSocket
+from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -89,6 +91,55 @@ async def index():
 @app.get("/healthz")
 async def healthz():
     return {"ok": True}
+
+
+def _is_usable_lan_ip(ip: str) -> bool:
+    return bool(ip) and not ip.startswith("127.") and not ip.startswith("169.254.")
+
+
+def detect_lan_ip() -> str:
+    """Best-effort offline-safe detection of this machine's LAN IPv4 address."""
+    for probe in ("10.254.254.254", "192.168.1.1"):
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect((probe, 1))
+                ip = s.getsockname()[0]
+                if _is_usable_lan_ip(ip):
+                    return ip
+        except OSError:
+            pass
+    try:
+        candidates: list[str] = []
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if _is_usable_lan_ip(ip) and ip not in candidates:
+                candidates.append(ip)
+        for prefix in ("192.168.", "10.", "172."):
+            for ip in candidates:
+                if ip.startswith(prefix):
+                    return ip
+        if candidates:
+            return candidates[0]
+    except OSError:
+        pass
+    return "127.0.0.1"
+
+
+@app.get("/api/info")
+async def api_info(request: Request):
+    lan_ip = detect_lan_ip()
+    port = request.url.port or int(os.environ.get("PORT", 8000))
+    scheme = "https" if request.url.scheme == "https" else "http"
+    lan_url = f"http://{lan_ip}" if port == 80 else f"http://{lan_ip}:{port}"
+    req_host = (request.url.hostname or "").lower()
+    is_local = req_host in ("localhost", "127.0.0.1", "0.0.0.0", lan_ip) or req_host.startswith("192.168.") or req_host.startswith("10.")
+    return {
+        "lan_ip": lan_ip,
+        "port": port,
+        "lan_url": lan_url,
+        "scheme": scheme,
+        "is_local": is_local,
+    }
 
 
 async def refuse(ws: WebSocket, text: str) -> None:
