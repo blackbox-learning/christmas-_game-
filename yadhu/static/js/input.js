@@ -25,7 +25,7 @@ export function initInput({ domElement, hintEl, getPhase, isConnected, onStart, 
   addEventListener("mousemove", (e) => {
     if (document.pointerLockElement !== domElement) return;
     yaw -= e.movementX * 0.0025;
-    pitch = Math.min(1.2, Math.max(0.1, pitch + e.movementY * 0.0025));
+    pitch = Math.min(1.15, Math.max(-0.85, pitch + e.movementY * 0.0025));
   });
 
   setInterval(() => {

@@ -107,14 +107,26 @@ def load_map(path: Path = MAP_DATA_PATH, cell_size: int = CONFIG.spatial_cell_si
         box_colliders.append(col)
         grid.insert(col)
 
-    circle_sources = raw.get("landmarks", []) + raw.get("trees", []) + raw.get("rocks", [])
-    for item in circle_sources:
+    for item in raw.get("landmarks", []) + raw.get("rocks", []):
         col = CircleCollider(
             cid=cid,
             x=float(item["x"]),
             y=float(item["y"]),
             r=float(item["r"]),
-            kind=str(item.get("type", "tree")),
+            kind=str(item.get("type", "rock")),
+        )
+        cid += 1
+        circle_colliders.append(col)
+        grid.insert(col)
+
+    for item in raw.get("trees", []):
+        # Match physical collision tightly to the visible tree trunk (~0.7 3D units)
+        col = CircleCollider(
+            cid=cid,
+            x=float(item["x"]),
+            y=float(item["y"]),
+            r=min(float(item["r"]), 7.5),
+            kind="tree",
         )
         cid += 1
         circle_colliders.append(col)
