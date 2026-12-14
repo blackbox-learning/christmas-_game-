@@ -1,9 +1,13 @@
 import {
   initAudio,
   playBoost,
+  playDash,
   playJingleBells,
   playKrampusRoar,
+  playNightEvent,
   playPickup,
+  playSnowballHit,
+  playSnowballThrow,
   playSteal,
   setAudioSettings,
   updateAudio,
@@ -23,8 +27,10 @@ import {
   latestSnapshot,
   leaveRoom,
   samplePlayers,
+  sendDash,
   sendMove,
   sendStart,
+  sendThrow,
   setCollisionMap,
   stepLocalPrediction,
 } from "./net.js";
@@ -117,6 +123,26 @@ initInput({
   isPlaying: () => getSessionState().playing && phase !== "lobby" && phase !== "round_end" && phase !== "game_over",
   onStart: sendStart,
   onMove: sendMove,
+  onDash: (ddx, ddz) => {
+    const gs = latestSnapshot();
+    const meMeta = gs && gs.me ? gs.me : null;
+    if (meMeta && gs.g[2] !== getSessionState().me && meMeta[6] <= 0 && meMeta[1] >= 22) {
+      playDash();
+      const mine = meshes.get(getSessionState().me);
+      if (mine) {
+        triggerSnowPuff(mine.group.position.x * 10, mine.group.position.z * 10, 0xd8f0ff);
+      }
+    }
+    sendDash(ddx, ddz);
+  },
+  onThrow: (tx, tz) => {
+    const gs = latestSnapshot();
+    const meMeta = gs && gs.me ? gs.me : null;
+    if (meMeta && gs.g[2] !== getSessionState().me && meMeta[7] <= 0) {
+      playSnowballThrow();
+    }
+    sendThrow(tx, tz);
+  },
   onSpectateNext: () => {
     spectateIdx += 1;
   },
@@ -146,7 +172,6 @@ function frame(now) {
   const session = getSessionState();
   const { me } = session;
 
-  // Determine camera target (self, or holder / active player when spectating)
   let camTarget = meshes.get(me);
   const isSpec = gs && gs.me ? Boolean(gs.me[2]) : false;
   if (isSpec && gs && gs.p.length) {
@@ -178,6 +203,16 @@ function frame(now) {
         playBoost();
         triggerSnowPuff(ex, ey, 0x4ef5c8);
         triggerFlash("#4ef5c8", 0.25);
+      } else if (kind === "bonus") {
+        playPickup();
+        triggerSnowPuff(ex, ey, 0x2ad67a);
+        triggerFlash("#2ad67a", 0.25);
+      } else if (kind === "snowball") {
+        playSnowballHit();
+        triggerSnowPuff(ex, ey, 0xe8f6ff);
+      } else if (kind.startsWith("event_")) {
+        playNightEvent();
+        triggerFlash(kind === "event_blood_moon" ? "#ff3030" : "#b8dcff", 0.28);
       } else if (kind === "krampus_hit" || kind === "krampus_swipe") {
         playKrampusRoar();
         triggerSnowPuff(ex, ey, 0xff3b3b);
@@ -197,9 +232,10 @@ function frame(now) {
     krampusDist,
   });
 
+  const nightEventKind = phase === "playing" && gs && gs.ne ? gs.ne[0] : "";
   stepOverlays(dt, krampusDist, phase);
   updateMinimap(getLoadedMap(), gs, me, yaw, getLastPulseTimeMs());
-  updateEnvironment(dt, camTarget, yaw);
+  updateEnvironment(dt, camTarget, yaw, nightEventKind);
   updateCamera(camTarget, yaw, pitch, dt);
   renderScene();
   updatePerfStats(smoothFps, getRenderStats());

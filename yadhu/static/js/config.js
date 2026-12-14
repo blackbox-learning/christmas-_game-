@@ -14,6 +14,7 @@ export const PHYSICS = {
   iceSpeedMult: 1.12,
   iceAccel: 3.2,
   boostMult: 1.32,
+  snowballSlowMult: 0.52,
 };
 
 export const QUALITY_PRESETS = {

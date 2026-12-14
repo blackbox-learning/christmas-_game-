@@ -8,6 +8,7 @@ const topLeft = document.getElementById("topLeft");
 const roomTag = document.getElementById("roomTag");
 const pingTag = document.getElementById("pingTag");
 const hud = document.getElementById("hud");
+const nightBanner = document.getElementById("nightBanner");
 const feedEl = document.getElementById("feed");
 const center = document.getElementById("center");
 const board = document.getElementById("board");
@@ -116,6 +117,14 @@ export function updateMinimap(map, gs, me, yaw, lastPulseMs) {
   const sx = minimap.width / map.width;
   const sy = minimap.height / map.height;
   const now = performance.now();
+
+  // Bonus presents on minimap
+  if (ph === "playing" && gs.bg) {
+    mmCtx.fillStyle = "#2ad67a";
+    for (const [bx, by] of gs.bg) {
+      mmCtx.fillRect(bx * sx - 2, by * sy - 2, 4, 4);
+    }
+  }
 
   // Ready Frost Boost markers
   if (ph === "playing" && gs.b && map.boosts) {
@@ -457,7 +466,7 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
     specBanner.style.display = isSpec && ph === "playing" ? "block" : "none";
 
     if (ph === "playing" && meMeta && !isSpec) {
-      const [, stamina, , nearFire, boosted, stunned] = meMeta;
+      const [, stamina, , nearFire, boosted, stunned, dashCd, throwCd, chilled, dashing] = meMeta;
       staminaWrap.style.display = "flex";
       staminaFill.style.width = `${Math.max(0, Math.min(100, stamina))}%`;
       staminaFill.style.background =
@@ -466,7 +475,11 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
           : boosted
           ? "linear-gradient(90deg, #4ef5c8, #ffe066)"
           : "linear-gradient(90deg, #3ac7f2, #7ef9c8)";
-      staminaLabel.textContent = holderId === me ? "Carrying Cursed Gift (No Sprint)" : `Shift: Sprint (${stamina}%)`;
+      const dashText = holderId === me ? "Dash: --" : dashCd > 0 ? `Dash: ${dashCd}s` : "Space: Dash Ready";
+      const throwText = holderId === me ? "Snowball: --" : throwCd > 0 ? `Snowball: ${throwCd}s` : "Click/F: Snowball";
+      staminaLabel.textContent = holderId === me
+        ? "Carrying Cursed Gift (No Sprint/Dash)"
+        : `Stamina ${stamina}% · ${dashText} · ${throwText}`;
 
       const selfRow = gs.p.find((r) => r[0] === me);
       const flags = selfRow ? selfRow[5] || 0 : 0;
@@ -475,10 +488,25 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
       if (flags & 16) chips.push("🌨️ Deep Snowdrift (Slow)");
       if (nearFire) chips.push("🔥 Bonfire Warmth (2x Stamina)");
       if (boosted) chips.push("⚡ Frost Boost!");
+      if (chilled) chips.push("🥶 Chilled (Slow)");
+      if (dashing) chips.push("💨 Snow Dash!");
       if (stunned) chips.push("💫 Stunned by Krampus!");
       statusChips.innerHTML = chips.map((c) => `<span class="chip">${c}</span>`).join("");
     } else {
       staminaWrap.style.display = "none";
+    }
+
+    if (ph === "playing" && gs.ne) {
+      const [evKind, evSecs] = gs.ne;
+      const titles = {
+        blizzard: `❄️ BLIZZARD · ${evSecs}s`,
+        blood_moon: `🌕 BLOOD MOON (+2 Steal Pts) · ${evSecs}s`,
+        blackout: `🕯️ BLACKOUT · ${evSecs}s`,
+      };
+      nightBanner.textContent = titles[evKind] || "";
+      nightBanner.style.display = "block";
+    } else {
+      nightBanner.style.display = "none";
     }
 
     const holderName = (gs.p.find((r) => r[0] === holderId) || [])[3];

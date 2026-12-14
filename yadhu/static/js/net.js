@@ -125,7 +125,7 @@ function resolveLocalCollisions(state) {
   state.y = Math.min(b.maxY - R, Math.max(b.minY + R, state.y));
 }
 
-function stepPhysics(state, dx, dy, sprint, dt, isHolder, hasBoost) {
+function stepPhysics(state, dx, dy, sprint, dt, isHolder, hasBoost, isChilled) {
   const onIce = isOnLakeLocal(state.x, state.y);
   const inDrift = inSnowdriftLocal(state.x, state.y);
 
@@ -135,6 +135,7 @@ function stepPhysics(state, dx, dy, sprint, dt, isHolder, hasBoost) {
   if (inDrift) speed *= PHYSICS.snowdriftSlow;
   if (onIce) speed *= PHYSICS.iceSpeedMult;
   if (hasBoost) speed *= PHYSICS.boostMult;
+  if (isChilled) speed *= PHYSICS.snowballSlowMult;
 
   const tvx = dx * speed;
   const tvy = dy * speed;
@@ -166,7 +167,7 @@ function reconcile(snap) {
     return;
   }
 
-  const [ackSeq, stamina, isSpec, , boosted, stunned] = meMeta;
+  const [ackSeq, stamina, isSpec, , boosted, stunned, , , chilled, dashing] = meMeta;
   lastAckSeq = ackSeq;
 
   // Drop inputs already processed by server
@@ -181,7 +182,8 @@ function reconcile(snap) {
     ph === "countdown" ||
     ph === "round_end" ||
     isSpec ||
-    stunned
+    stunned ||
+    dashing
   ) {
     pred.x = self[1];
     pred.y = self[2];
@@ -202,7 +204,7 @@ function reconcile(snap) {
   for (let i = 0; i < pendingInputs.length; i++) {
     const inp = pendingInputs[i];
     const canSprint = inp.sprint && !isHolder && stamina > 2;
-    stepPhysics(sim, inp.dx, inp.dy, canSprint, inp.dt, isHolder, Boolean(boosted));
+    stepPhysics(sim, inp.dx, inp.dy, canSprint, inp.dt, isHolder, Boolean(boosted), Boolean(chilled));
   }
 
   const dx = sim.x - pred.x;
@@ -275,6 +277,9 @@ function openSocket() {
       h: m.h,
       b: m.b || null,
       k: m.k || null,
+      sb: m.sb || null,
+      bg: m.bg || null,
+      ne: m.ne || null,
       ev: m.ev || null,
       me: m.me || null,
       sl: m.sl || null,
@@ -350,17 +355,29 @@ export function sendMove(dx, dz, sprint) {
   }
 }
 
+export function sendDash(dx, dz) {
+  if (ws.readyState === 1) {
+    ws.send(JSON.stringify({ dash: 1, dx: +dx.toFixed(2), dy: +dz.toFixed(2) }));
+  }
+}
+
+export function sendThrow(tx, tz) {
+  if (ws.readyState === 1) {
+    ws.send(JSON.stringify({ throw: 1, tx: +tx.toFixed(2), ty: +tz.toFixed(2) }));
+  }
+}
+
 export function stepLocalPrediction(dx, dz, sprint, dt) {
   const gs = latestSnapshot();
   if (!gs || !pred.ready || !gs.me) return;
   const ph = gs.s[0];
-  const [, stamina, isSpec, , boosted, stunned] = gs.me;
-  if (ph === "intro" || ph === "countdown" || ph === "round_end" || isSpec || stunned) {
+  const [, stamina, isSpec, , boosted, stunned, , , chilled, dashing] = gs.me;
+  if (ph === "intro" || ph === "countdown" || ph === "round_end" || isSpec || stunned || dashing) {
     return;
   }
   const isHolder = gs.g[2] === me;
   const canSprint = sprint && !isHolder && stamina > 2;
-  stepPhysics(pred, dx, dz, canSprint, dt, isHolder, Boolean(boosted));
+  stepPhysics(pred, dx, dz, canSprint, dt, isHolder, Boolean(boosted), Boolean(chilled));
   pendingInputs.push({ seq: inputSeq, dx, dy: dz, sprint: canSprint, dt });
   if (pendingInputs.length > 60) pendingInputs.shift();
 

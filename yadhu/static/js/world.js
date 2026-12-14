@@ -517,12 +517,14 @@ function buildVillageStructures(map) {
     addWindow(wx, 4.1, wz, 0.55, 0.7, 0.55);
   }
 
+  let windowMeshRef = null;
   const addMerged = (geos, mat, castShadow = true) => {
-    if (!geos.length) return;
+    if (!geos.length) return null;
     const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
     mesh.castShadow = castShadow;
     mesh.receiveShadow = true;
     scene.add(mesh);
+    return mesh;
   };
 
   addMerged(stoneGeos, new THREE.MeshLambertMaterial({ vertexColors: true }));
@@ -530,7 +532,7 @@ function buildVillageStructures(map) {
   addMerged(roofWoodGeos, new THREE.MeshLambertMaterial({ color: 0x31251f }));
   addMerged(snowGeos, new THREE.MeshLambertMaterial({ color: 0xdbe7f3 }));
   addMerged(chimneyGeos, new THREE.MeshLambertMaterial({ color: 0x525760 }));
-  addMerged(
+  windowMeshRef = addMerged(
     windowGeos,
     new THREE.MeshLambertMaterial({
       color: 0xffb357,
@@ -539,6 +541,7 @@ function buildVillageStructures(map) {
     }),
     false
   );
+  villageWindowMesh = windowMeshRef;
 }
 
 function buildPineVariant(variantIdx) {
@@ -675,6 +678,7 @@ function buildInstancedProps(map) {
     new THREE.MeshLambertMaterial({ color: 0xffc870, emissive: 0xff9a2e, emissiveIntensity: 1.5 }),
     lampPositions.length
   );
+  villageLampBulbs = lampBulbs;
   lampPositions.forEach((lp, i) => {
     dummy.position.set(lp.x - 0.65, 0, lp.z);
     dummy.rotation.set(0, 0, 0);
@@ -768,6 +772,36 @@ function registerCameraColliders(map) {
 
 const bonfireFlames = [];
 const boostMeshes = [];
+let villageWindowMesh = null;
+let villageLampBulbs = null;
+
+// Pools for flying snowballs & bonus presents
+const snowballPool = [];
+const bonusGiftPool = [];
+
+function ensureDynamicPools() {
+  if (snowballPool.length) return;
+  const sbGeo = new THREE.SphereGeometry(0.45, 8, 6);
+  const sbMat = new THREE.MeshBasicMaterial({ color: 0xdff4ff, fog: false });
+  for (let i = 0; i < 20; i++) {
+    const m = new THREE.Mesh(sbGeo, sbMat);
+    m.visible = false;
+    scene.add(m);
+    snowballPool.push(m);
+  }
+  const bgBoxMat = new THREE.MeshLambertMaterial({ color: 0x2ad67a, emissive: 0x0b5e32 });
+  const bgRibMat = new THREE.MeshLambertMaterial({ color: 0xffd24d, emissive: 0x664400 });
+  for (let i = 0; i < 5; i++) {
+    const g = new THREE.Group();
+    const b = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.1), bgBoxMat);
+    const r1 = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 0.22), bgRibMat);
+    const r2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.2, 1.2), bgRibMat);
+    g.add(b, r1, r2);
+    g.visible = false;
+    scene.add(g);
+    bonusGiftPool.push(g);
+  }
+}
 
 function buildHazardsAndPickups(map) {
   // Deep snowdrifts (slow terrain)
@@ -868,6 +902,7 @@ export async function buildWorld() {
   buildInstancedProps(map);
   buildHazardsAndPickups(map);
   initSnowParticles();
+  ensureDynamicPools();
   sleighController = createSantaSleigh(scene, snowSystem.material.map);
   krampusController = createKrampus(scene);
   applyQuality(currentQuality);
@@ -1129,6 +1164,31 @@ export function updateGift(gs, meshes, timeSec, dt = 0.016) {
     }
   }
 
+  // Update flying snowballs
+  const sbs = isPlaying && gs.sb ? gs.sb : [];
+  for (let i = 0; i < snowballPool.length; i++) {
+    const m = snowballPool[i];
+    if (i < sbs.length) {
+      m.visible = true;
+      m.position.set(sbs[i][1] * SCALE, 1.45, sbs[i][2] * SCALE);
+    } else {
+      m.visible = false;
+    }
+  }
+
+  // Update Bonus Presents
+  const bgs = isPlaying && gs.bg ? gs.bg : [];
+  for (let i = 0; i < bonusGiftPool.length; i++) {
+    const m = bonusGiftPool[i];
+    if (i < bgs.length) {
+      m.visible = true;
+      m.position.set(bgs[i][0] * SCALE, 1.0 + Math.sin(timeSec * 3 + i) * 0.22, bgs[i][1] * SCALE);
+      m.rotation.y = timeSec * 1.6;
+    } else {
+      m.visible = false;
+    }
+  }
+
   // Search zone aurora when unheld
   if (isPlaying && !holderId && gs.z) {
     const [zx, zy, zr] = gs.z;
@@ -1291,11 +1351,40 @@ export function getKrampusDistance(mine) {
   return kp.distanceTo(mine.group.position);
 }
 
-export function updateEnvironment(dt, mine, yaw = 0) {
+const BASE_FOG_COLOR = new THREE.Color(FOG_COLOR);
+const BLOOD_FOG_COLOR = new THREE.Color(0x311018);
+const BLACKOUT_FOG_COLOR = new THREE.Color(0x090e16);
+const BASE_MOON_COLOR = new THREE.Color(0x9cb9e6);
+const BLOOD_MOON_COLOR = new THREE.Color(0xff5e5e);
+
+export function updateEnvironment(dt, mine, yaw = 0, nightEvent = "") {
   skyDome.position.set(camera.position.x, 0, camera.position.z);
 
+  // Dynamic Night Events atmosphere
+  const preset = QUALITY_PRESETS[currentQuality];
+  const isBlizzard = nightEvent === "blizzard";
+  const isBlood = nightEvent === "blood_moon";
+  const isBlackout = nightEvent === "blackout";
+
+  const targetFogCol = isBlood ? BLOOD_FOG_COLOR : isBlackout ? BLACKOUT_FOG_COLOR : BASE_FOG_COLOR;
+  scene.fog.color.lerp(targetFogCol, Math.min(1, dt * 2.5));
+  scene.background.copy(scene.fog.color);
+  skyMat.uniforms.uHorizon.value.copy(scene.fog.color);
+
+  const targetFogDensity = preset.fogDensity * (isBlizzard ? 1.85 : isBlackout ? 1.3 : 1.0);
+  scene.fog.density += (targetFogDensity - scene.fog.density) * Math.min(1, dt * 2.5);
+
+  moonLight.color.lerp(isBlood ? BLOOD_MOON_COLOR : BASE_MOON_COLOR, Math.min(1, dt * 2.5));
+  const targetHemi = isBlackout ? 0.20 : 0.56;
+  const targetMoon = isBlackout ? 0.25 : isBlood ? 0.95 : 0.80;
+  hemiLight.intensity += (targetHemi - hemiLight.intensity) * Math.min(1, dt * 3);
+  moonLight.intensity += (targetMoon - moonLight.intensity) * Math.min(1, dt * 3);
+
+  if (villageWindowMesh) villageWindowMesh.visible = !isBlackout;
+  if (villageLampBulbs) villageLampBulbs.visible = !isBlackout;
+
   if (millSailsGroup) {
-    millSailsGroup.rotation.z += dt * 0.35;
+    millSailsGroup.rotation.z += dt * (isBlizzard ? 0.95 : 0.35);
   }
 
   // Flicker village bonfires
@@ -1308,16 +1397,17 @@ export function updateEnvironment(dt, mine, yaw = 0) {
 
   // Update falling snow around the camera using modulo wrap
   if (snowSystem) {
-    const count = QUALITY_PRESETS[currentQuality].snowCount;
+    const count = preset.snowCount;
+    const snowMult = isBlizzard ? 2.8 : 1.0;
     const cx = camera.position.x;
     const cz = camera.position.z;
     const span = 110;
     const half = span * 0.5;
     for (let i = 0; i < count; i++) {
       const idx = i * 3;
-      let sx = snowPositions[idx] + snowVelocities[idx] * dt;
-      let sy = snowPositions[idx + 1] + snowVelocities[idx + 1] * dt;
-      let sz = snowPositions[idx + 2] + snowVelocities[idx + 2] * dt;
+      let sx = snowPositions[idx] + snowVelocities[idx] * dt * snowMult;
+      let sy = snowPositions[idx + 1] + snowVelocities[idx + 1] * dt * (isBlizzard ? 1.8 : 1.0);
+      let sz = snowPositions[idx + 2] + snowVelocities[idx + 2] * dt * snowMult;
 
       if (sy < 0) sy += 40;
       sx = cx - half + ((((sx - (cx - half)) % span) + span) % span);
