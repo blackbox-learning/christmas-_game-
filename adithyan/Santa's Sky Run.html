@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Santa's Sky Run</title>
+<meta name="claude:search" content="A 3D endless flying game in Three.js where you pilot Santa's reindeer sleigh over a snowy night forest, collecting gifts (gold gifts are worth more) and dodging ice crystals. Controls: arrow keys, WASD, mouse, or touch.">
+<style>
+  :root {
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a1a2f; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #f4f8ff; }
+  #c { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; touch-action: none; }
+  #hud {
+    position: fixed; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + 12px);
+    display: flex; justify-content: space-between; padding: 0 16px;
+    pointer-events: none; text-shadow: 0 2px 6px rgba(0,0,0,.6); font-size: 1.05rem;
+  }
+  #hud b { color: #ffd76a; }
+  #flash {
+    position: fixed; inset: 0; background: radial-gradient(circle, rgba(0,0,0,0) 40%, rgba(231,76,60,.7) 100%);
+    opacity: 0; pointer-events: none; transition: opacity .4s;
+  }
+  #menu {
+    position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(5, 12, 24, .6); text-align: center; padding: 20px;
+  }
+  #menu h1 { margin: 0 0 8px; color: #ffd76a; font-size: clamp(1.8rem, 6vw, 2.6rem); }
+  #menu p { margin: 6px 0; max-width: 420px; line-height: 1.4; }
+  #menu .small { opacity: .7; font-size: .9rem; }
+  #go {
+    margin-top: 16px; font: inherit; font-weight: 700; font-size: 1.1rem; cursor: pointer;
+    background: #e74c3c; color: #fff; border: 0; border-radius: 12px; padding: 14px 28px;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div>Score <b id="score">0</b></div>
+  <div>Distance <b id="dist">0</b>m</div>
+  <div id="lives"></div>
+</div>
+<div id="flash"></div>
+
+<div id="menu">
+  <h1 id="mt">🎅 Santa's Sky Run 🦌</h1>
+  <p id="ms">Gather gifts over the snowy forest. Gold gifts are worth triple. Dodge the glowing ice crystals!</p>
+  <button id="go">Start flying</button>
+  <p class="small">Arrow keys / WASD or move your mouse or finger to steer. Space to start.</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const canvas = $('c');
+
+// ----- Renderer, scene, camera -----
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a1a2f);
+scene.fog = new THREE.Fog(0x0a1a2f, 45, 170);
+const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 400);
+camera.position.set(0, 4, 9);
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+// ----- Lights -----
+scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x304050, 0.9));
+const moon = new THREE.DirectionalLight(0xffffff, 0.7);
+moon.position.set(-15, 30, 10);
+scene.add(moon);
+
+// ----- World -----
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(600, 800),
+  new THREE.MeshLambertMaterial({ color: 0xf2f8ff })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.set(0, 0, -300);
+scene.add(ground);
+
+// Stars
+{
+  const pos = [];
+  for (let i = 0; i < 400; i++) pos.push((Math.random() - 0.5) * 400, 20 + Math.random() * 120, -60 - Math.random() * 300);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.8, fog: false })));
+}
+
+// Falling snow
+const SNOW = 1500;
+const snowPos = new Float32Array(SNOW * 3);
+for (let i = 0; i < SNOW; i++) {
+  snowPos[i * 3] = (Math.random() - 0.5) * 40;
+  snowPos[i * 3 + 1] = Math.random() * 25;
+  snowPos[i * 3 + 2] = -70 + Math.random() * 90;
+}
+const snowGeo = new THREE.BufferGeometry();
+snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.14, transparent: true, opacity: 0.85 }));
+scene.add(snow);
+
+// Trees (recycled as they pass the camera)
+const trunkG = new THREE.CylinderGeometry(0.3, 0.4, 1.6, 6);
+const coneG = new THREE.ConeGeometry(1.6, 2.6, 7);
+const trunkM = new THREE.MeshLambertMaterial({ color: 0x5a3a22 });
+const leafM = new THREE.MeshLambertMaterial({ color: 0x1f6b3a });
+const trees = [];
+
+function placeTree(g, z) {
+  const side = Math.random() < 0.5 ? -1 : 1;
+  g.position.set(side * (11 + Math.random() * 22), 0, z);
+  g.scale.setScalar(0.8 + Math.random() * 0.8);
+}
+for (let i = 0; i < 40; i++) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(trunkG, trunkM);
+  trunk.position.y = 0.8;
+  g.add(trunk);
+  for (let k = 0; k < 3; k++) {
+    const c = new THREE.Mesh(coneG, leafM);
+    c.position.y = 2.2 + k * 1.3;
+    c.scale.setScalar(1 - k * 0.25);
+    g.add(c);
+  }
+  scene.add(g);
+  trees.push(g);
+  placeTree(g, -Math.random() * 340 - 10);
+}
+
+// ----- Collectibles and hazards (object pools) -----
+const ribbonM = new THREE.MeshLambertMaterial({ color: 0xffffff });
+const giftBoxG = new THREE.BoxGeometry(1, 1, 1);
+const ribbonA = new THREE.BoxGeometry(1.08, 1.08, 0.2);
+const ribbonB = new THREE.BoxGeometry(0.2, 1.08, 1.08);
+const GIFT_COLORS = [0xe74c3c, 0x2ecc71, 0x9b59b6, 0x3498db];
+const GOLD = 0xf1c40f;
+
+function makeGift() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(giftBoxG, new THREE.MeshLambertMaterial({ color: 0xe74c3c }));
+  g.add(body, new THREE.Mesh(ribbonA, ribbonM), new THREE.Mesh(ribbonB, ribbonM));
+  g.userData = { body, active: false, gold: false };
+  g.visible = false;
+  scene.add(g);
+  return g;
+}
+
+const iceG = new THREE.OctahedronGeometry(0.8);
+const iceM = new THREE.MeshPhongMaterial({ color: 0x9be7ff, emissive: 0x1a4f7a, shininess: 90, transparent: true, opacity: 0.92 });
+function makeIce() {
+  const m = new THREE.Mesh(iceG, iceM);
+  m.userData = { active: false };
+  m.visible = false;
+  scene.add(m);
+  return m;
+}
+
+const gifts = Array.from({ length: 24 }, makeGift);
+const ices = Array.from({ length: 14 }, makeIce);
+
+function activateAt(o, x, y) {
+  o.visible = true;
+  o.userData.active = true;
+  o.position.set(x, y, -140);
+}
+function freeObj(o) {
+  o.visible = false;
+  o.userData.active = false;
+}
+
+// ----- Sleigh, Santa and reindeer -----
+const sleigh = new THREE.Group();
+scene.add(sleigh);
+
+const redM = new THREE.MeshLambertMaterial({ color: 0xc0392b });
+const goldM = new THREE.MeshLambertMaterial({ color: GOLD });
+const skinM = new THREE.MeshLambertMaterial({ color: 0xf5cba7 });
+const whiteM = new THREE.MeshLambertMaterial({ color: 0xffffff });
+const brownM = new THREE.MeshLambertMaterial({ color: 0x8b5a2b });
+const darkM = new THREE.MeshLambertMaterial({ color: 0x222222 });
+
+function part(geom, mat, x, y, z, parent) {
+  const m = new THREE.Mesh(geom, mat);
+  m.position.set(x, y, z);
+  parent.add(m);
+  return m;
+}
+
+// Sleigh body, backrest and runners
+part(new THREE.BoxGeometry(2.6, 0.9, 2), redM, 0, 0.5, 0, sleigh);
+part(new THREE.BoxGeometry(2.6, 1.3, 0.3), redM, 0, 1.2, 0.9, sleigh);
+part(new THREE.BoxGeometry(0.15, 0.15, 3.6), goldM, -1.2, -0.2, 0, sleigh);
+part(new THREE.BoxGeometry(0.15, 0.15, 3.6), goldM, 1.2, -0.2, 0, sleigh);
+// Presents riding in the sleigh
+part(new THREE.BoxGeometry(0.6, 0.5, 0.6), goldM, -0.7, 1.0, 0.3, sleigh);
+part(new THREE.BoxGeometry(0.5, 0.4, 0.5), new THREE.MeshLambertMaterial({ color: 0x2ecc71 }), 0.7, 0.95, 0.5, sleigh);
+
+// Santa
+part(new THREE.BoxGeometry(0.9, 0.9, 0.9), redM, 0, 1.5, 0.3, sleigh);
+part(new THREE.SphereGeometry(0.4, 12, 10), skinM, 0, 2.2, 0.3, sleigh);
+part(new THREE.SphereGeometry(0.34, 10, 8), whiteM, 0, 1.95, -0.05, sleigh);
+part(new THREE.ConeGeometry(0.42, 0.9, 10), redM, 0, 2.75, 0.3, sleigh);
+part(new THREE.SphereGeometry(0.1, 8, 6), whiteM, 0, 3.22, 0.3, sleigh);
+
+// Reindeer team, flying in front of the sleigh
+const reindeer = [];
+for (let i = 0; i < 3; i++) {
+  const r = new THREE.Group();
+  r.position.set(i % 2 ? 0.45 : -0.45, 0.4, -3 - i * 1.5);
+  part(new THREE.BoxGeometry(0.7, 0.8, 1.5), brownM, 0, 0, 0, r);
+  part(new THREE.BoxGeometry(0.45, 0.5, 0.5), brownM, 0, 0.5, -0.9, r);
+  part(new THREE.SphereGeometry(0.1, 6, 5), new THREE.MeshLambertMaterial({ color: 0xe74c3c }), 0, 0.42, -1.2, r);
+  part(new THREE.ConeGeometry(0.06, 0.5, 5), brownM, -0.15, 0.95, -0.9, r).rotation.z = 0.3;
+  part(new THREE.ConeGeometry(0.06, 0.5, 5), brownM, 0.15, 0.95, -0.9, r).rotation.z = -0.3;
+  for (const [lx, lz] of [[-0.25, -0.5], [0.25, -0.5], [-0.25, 0.5], [0.25, 0.5]]) {
+    part(new THREE.BoxGeometry(0.15, 0.6, 0.15), darkM, lx, -0.6, lz, r);
+  }
+  sleigh.add(r);
+  reindeer.push(r);
+}
+
+// ----- Input -----
+const keys = {};
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
+  if (e.code === 'Space' || e.code === 'Enter') start();
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+
+addEventListener('pointermove', e => {
+  tx = (e.clientX / innerWidth - 0.5) * 14;
+  ty = 1.4 + (1 - e.clientY / innerHeight) * 5.4;
+});
+addEventListener('pointerdown', e => {
+  tx = (e.clientX / innerWidth - 0.5) * 14;
+  ty = 1.4 + (1 - e.clientY / innerHeight) * 5.4;
+  start();
+});
+$('go').addEventListener('click', start);
+
+// ----- Game state -----
+let state = 'ready';      // 'ready' | 'play' | 'over'
+let score = 0, best = 0, lives = 3, dist = 0;
+let sx = 0, sy = 4, tx = 0, ty = 4;
+let inv = 0, flashAlpha = 0;
+let spawnG = 0.5, spawnI = 1.5;
+let t = 0, overAt = 0;
+
+const scoreEl = $('score'), distEl = $('dist'), livesEl = $('lives');
+const menuEl = $('menu'), flashEl = $('flash');
+
+function updateHud() {
+  scoreEl.textContent = score;
+  livesEl.textContent = '❤️'.repeat(Math.max(0, lives));
+}
+
+function start() {
+  if (state === 'play') return;
+  if (state === 'over' && t - overAt < 0.8) return;
+  state = 'play';
+  score = 0; lives = 3; dist = 0; inv = 0;
+  tx = 0; ty = 4;
+  spawnG = 0.5; spawnI = 1.5;
+  gifts.forEach(freeObj);
+  ices.forEach(freeObj);
+  menuEl.style.display = 'none';
+  updateHud();
+}
+
+function endGame() {
+  state = 'over';
+  overAt = t;
+  best = Math.max(best, score);
+  $('mt').textContent = 'Game over!';
+  $('ms').textContent = `Score: ${score}   Best: ${best}   Distance: ${Math.floor(dist)}m`;
+  $('go').textContent = 'Fly again';
+  menuEl.style.display = 'flex';
+}
+
+// ----- Update -----
+function update(dt) {
+  t += dt;
+
+  // Steering
+  const steer = 10 * dt;
+  if (keys.ArrowLeft || keys.KeyA) tx -= steer;
+  if (keys.ArrowRight || keys.KeyD) tx += steer;
+  if (keys.ArrowUp || keys.KeyW) ty += steer * 0.7;
+  if (keys.ArrowDown || keys.KeyS) ty -= steer * 0.7;
+  tx = Math.max(-7, Math.min(7, tx));
+  ty = Math.max(1.4, Math.min(6.8, ty));
+  sx += (tx - sx) * Math.min(1, dt * 6);
+  sy += (ty - sy) * Math.min(1, dt * 6);
+
+  sleigh.position.set(sx, sy, 0);
+  sleigh.rotation.z = -(tx - sx) * 0.05;
+  sleigh.rotation.x = 0.05;
+  sleigh.visible = !(inv > 0 && Math.floor(t * 12) % 2 === 0);
+  reindeer.forEach((r, i) => { r.position.y = 0.4 + Math.sin(t * 10 + i) * 0.08; });
+
+  // World speed: attract mode when on the menu
+  const speed = state === 'play' ? 26 + Math.min(18, score * 0.06) : 12;
+  if (state === 'play') {
+    dist += speed * dt;
+    distEl.textContent = Math.floor(dist);
+  }
+
+  // Scenery
+  trees.forEach(g => {
+    g.position.z += speed * dt;
+    if (g.position.z > 12) placeTree(g, -330 - Math.random() * 60);
+  });
+  const sp = snowPos;
+  for (let i = 0; i < SNOW; i++) {
+    sp[i * 3 + 1] -= 3 * dt;
+    sp[i * 3 + 2] += speed * dt * 0.8;
+    if (sp[i * 3 + 1] < 0) sp[i * 3 + 1] = 25;
+    if (sp[i * 3 + 2] > 20) sp[i * 3 + 2] -= 90;
+  }
+  snowGeo.attributes.position.needsUpdate = true;
+
+  // Spawning
+  if (state === 'play') {
+    spawnG -= dt;
+    if (spawnG <= 0) {
+      spawnG = 0.4 + Math.random() * 0.5;
+      const o = gifts.find(g => !g.userData.active);
+      if (o) {
+        const gold = Math.random() < 0.2;
+        o.userData.gold = gold;
+        o.userData.body.material.color.setHex(gold ? GOLD : GIFT_COLORS[Math.floor(Math.random() * GIFT_COLORS.length)]);
+        activateAt(o, (Math.random() * 2 - 1) * 6.5, 1.5 + Math.random() * 4.5);
+      }
+    }
+    spawnI -= dt;
+    if (spawnI <= 0) {
+      spawnI = Math.max(0.7, 1.8 - score * 0.02) + Math.random() * 0.5;
+      const o = ices.find(m => !m.userData.active);
+      if (o) activateAt(o, (Math.random() * 2 - 1) * 6.5, 1.5 + Math.random() * 4.5);
+    }
+  }
+
+  // Move gifts and ice toward the camera, check for crossing the sleigh plane
+  const cx = sx, cy = sy + 0.8;
+  for (const o of gifts) {
+    if (!o.userData.active) continue;
+    const prevZ = o.position.z;
+    o.position.z += speed * dt;
+    o.rotation.y += dt * 1.5;
+    if (state === 'play' && prevZ < 0 && o.position.z >= 0) {
+      if (Math.abs(o.position.x - cx) < 1.6 && Math.abs(o.position.y - cy) < 1.6) {
+        score += o.userData.gold ? 30 : 10;
+        freeObj(o);
+        updateHud();
+        continue;
+      }
+    }
+    if (o.position.z > 8) freeObj(o);
+  }
+  for (const o of ices) {
+    if (!o.userData.active) continue;
+    const prevZ = o.position.z;
+    o.position.z += speed * dt;
+    o.rotation.y += dt * 2.5;
+    o.rotation.x += dt * 1.2;
+    if (state === 'play' && prevZ < 0 && o.position.z >= 0) {
+      if (Math.abs(o.position.x - cx) < 1.4 && Math.abs(o.position.y - cy) < 1.4) {
+        freeObj(o);
+        if (inv <= 0) {
+          lives--;
+          inv = 1.2;
+          flashAlpha = 1;
+          updateHud();
+          if (lives <= 0) { endGame(); return; }
+        }
+        continue;
+      }
+    }
+    if (o.position.z > 8) freeObj(o);
+  }
+
+  inv = Math.max(0, inv - dt);
+  flashAlpha = Math.max(0, flashAlpha - dt * 2.5);
+  flashEl.style.opacity = flashAlpha.toFixed(2);
+
+  // Chase camera
+  camera.position.x += (sx * 0.6 - camera.position.x) * Math.min(1, dt * 4);
+  camera.position.y += (sy + 2.6 - camera.position.y) * Math.min(1, dt * 4);
+  camera.position.z = 9;
+  camera.lookAt(sx * 0.5, sy + 0.6, -10);
+}
+
+// ----- Main loop -----
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+  update(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+updateHud();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

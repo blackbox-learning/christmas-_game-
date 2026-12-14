@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Santa's Present Catch</title>
+<meta name="claude:search" content="A festive arcade game where you steer Santa's sleigh to catch falling presents and candy canes while dodging coal. Controls: arrow keys, mouse, or touch. Snowy night theme with a high score.">
+<style>
+  :root {
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: #07121f;
+    color: #f4f8ff;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 12px;
+  }
+  h1 { margin: 0; font-size: 1.4rem; color: #ffd76a; letter-spacing: 0.5px; }
+  canvas {
+    width: 100%;
+    max-width: 480px;
+    height: auto;
+    aspect-ratio: 3 / 4;
+    border-radius: 16px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+    touch-action: none;
+    cursor: pointer;
+  }
+  p.hint { margin: 0; font-size: 0.85rem; opacity: 0.75; text-align: center; }
+</style>
+</head>
+<body>
+<h1>🎅 Santa's Present Catch 🎁</h1>
+<canvas id="c" width="480" height="640" aria-label="Santa's Present Catch game"></canvas>
+<p class="hint">Catch gifts (10 pts) and candy canes (25 pts). Avoid the coal! Move with ← → / A D, the mouse, or your finger.</p>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const W = 480, H = 640, GROUND = H - 70;
+
+let state = 'ready';   // 'ready' | 'play' | 'over'
+let score = 0, best = 0, lives = 3;
+let sx = W / 2, tx = W / 2;
+let items = [];
+let spawnT = 0, flash = 0, t = 0, overAt = 0, last = 0;
+const keys = {};
+
+const snow = Array.from({ length: 70 }, () => ({
+  x: Math.random() * W,
+  y: Math.random() * H,
+  r: Math.random() * 2 + 1,
+  s: Math.random() * 40 + 20
+}));
+
+// ----- Input -----
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (['ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+  if (e.code === 'Space') start();
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+
+function toGameX(clientX) {
+  const r = canvas.getBoundingClientRect();
+  return (clientX - r.left) * W / r.width;
+}
+canvas.addEventListener('pointermove', e => { tx = toGameX(e.clientX); });
+canvas.addEventListener('pointerdown', e => { tx = toGameX(e.clientX); start(); });
+
+function start() {
+  if (state === 'play') return;
+  if (state === 'over' && t - overAt < 0.8) return; // avoid accidental restarts
+  state = 'play';
+  score = 0;
+  lives = 3;
+  items = [];
+  spawnT = 0;
+  flash = 0;
+  sx = tx = W / 2;
+}
+
+function endGame() {
+  state = 'over';
+  overAt = t;
+  best = Math.max(best, score);
+}
+
+// ----- Update -----
+function update(dt) {
+  snow.forEach(f => {
+    f.y += f.s * dt;
+    f.x += Math.sin(t + f.r) * 10 * dt;
+    if (f.y > H) { f.y = -5; f.x = Math.random() * W; }
+  });
+
+  flash = Math.max(0, flash - dt);
+  if (state !== 'play') return;
+
+  const speed = 420;
+  if (keys.ArrowLeft || keys.KeyA) tx -= speed * dt;
+  if (keys.ArrowRight || keys.KeyD) tx += speed * dt;
+  tx = Math.max(50, Math.min(W - 50, tx));
+  sx += (tx - sx) * Math.min(1, dt * 14);
+
+  // Spawn items, getting faster as score rises
+  spawnT -= dt * 1000;
+  if (spawnT <= 0) {
+    spawnT = Math.max(380, 950 - score * 5);
+    const r = Math.random();
+    const type = r < 0.6 ? 'gift' : r < 0.82 ? 'candy' : 'coal';
+    const colors = ['#e74c3c', '#2ecc71', '#f1c40f', '#9b59b6', '#3498db'];
+    items.push({
+      type,
+      x: 30 + Math.random() * (W - 60),
+      y: -30,
+      vy: 130 + score * 2.5 + Math.random() * 70,
+      c: colors[Math.floor(Math.random() * colors.length)]
+    });
+  }
+
+  for (const it of items) it.y += it.vy * dt;
+
+  items = items.filter(it => {
+    const inZone = it.y > GROUND - 30 && it.y < GROUND + 10;
+    if (inZone && Math.abs(it.x - sx) < 50) {
+      if (it.type === 'coal') {
+        lives--;
+        flash = 0.4;
+        if (lives <= 0) endGame();
+      } else {
+        score += it.type === 'candy' ? 25 : 10;
+      }
+      return false;
+    }
+    return it.y < H + 30;
+  });
+}
+
+// ----- Drawing helpers -----
+function drawGift(x, y, c) {
+  ctx.fillStyle = c;
+  ctx.fillRect(x - 13, y - 13, 26, 26);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.fillRect(x - 2, y - 13, 4, 26);
+  ctx.fillRect(x - 13, y - 2, 26, 4);
+}
+
+function drawCandy(x, y) {
+  const path = () => {
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y + 12);
+    ctx.lineTo(x - 6, y - 2);
+    ctx.arc(x, y - 2, 6, Math.PI, 0);
+    ctx.lineTo(x + 6, y + 12);
+  };
+  ctx.lineCap = 'round';
+  path();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  path();
+  ctx.setLineDash([5, 5]);
+  ctx.strokeStyle = '#e74c3c';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawCoal(x, y) {
+  ctx.fillStyle = '#1e1e1e';
+  ctx.beginPath();
+  ctx.arc(x, y, 12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.15)';
+  ctx.beginPath();
+  ctx.arc(x - 4, y - 4, 3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawSleigh(x) {
+  // Presents riding in the sleigh
+  ctx.fillStyle = '#2ecc71';
+  ctx.fillRect(x - 28, GROUND - 34, 16, 12);
+  ctx.fillStyle = '#f1c40f';
+  ctx.fillRect(x + 8, GROUND - 30, 14, 10);
+
+  // Santa
+  ctx.fillStyle = '#c0392b';
+  ctx.beginPath();
+  ctx.arc(x - 12, GROUND - 36, 14, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f5cba7';
+  ctx.beginPath();
+  ctx.arc(x - 12, GROUND - 50, 9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#c0392b';
+  ctx.beginPath();
+  ctx.moveTo(x - 21, GROUND - 54);
+  ctx.lineTo(x - 2, GROUND - 54);
+  ctx.lineTo(x - 12, GROUND - 72);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(x - 12, GROUND - 72, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x - 21, GROUND - 56, 18, 4); // beard/trim
+
+  // Sleigh body
+  ctx.fillStyle = '#c0392b';
+  ctx.beginPath();
+  ctx.moveTo(x - 50, GROUND - 22);
+  ctx.lineTo(x + 50, GROUND - 22);
+  ctx.lineTo(x + 38, GROUND + 4);
+  ctx.lineTo(x - 38, GROUND + 4);
+  ctx.closePath();
+  ctx.fill();
+
+  // Gold runner
+  ctx.strokeStyle = '#f1c40f';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - 58, GROUND + 12);
+  ctx.quadraticCurveTo(x, GROUND + 22, x + 58, GROUND + 12);
+  ctx.stroke();
+}
+
+// ----- Draw -----
+function draw() {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#0b1a33');
+  g.addColorStop(1, '#1d3b5c');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  // Moon
+  ctx.fillStyle = '#fdf6d8';
+  ctx.beginPath();
+  ctx.arc(400, 70, 30, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Snowbank
+  ctx.fillStyle = '#eef4fb';
+  ctx.beginPath();
+  ctx.moveTo(0, H);
+  ctx.lineTo(0, H - 30);
+  for (let x = 0; x <= W; x += 60) {
+    ctx.quadraticCurveTo(x + 30, H - 52, x + 60, H - 30);
+  }
+  ctx.lineTo(W, H);
+  ctx.closePath();
+  ctx.fill();
+
+  // Falling snow
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  snow.forEach(f => {
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  if (state === 'play' || state === 'over') {
+    for (const it of items) {
+      if (it.type === 'gift') drawGift(it.x, it.y, it.c);
+      else if (it.type === 'candy') drawCandy(it.x, it.y);
+      else drawCoal(it.x, it.y);
+    }
+    drawSleigh(sx);
+  }
+
+  // HUD
+  if (state === 'play') {
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 22px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('Score: ' + score, 16, 32);
+    ctx.textAlign = 'right';
+    ctx.fillText('❤️'.repeat(lives), W - 16, 32);
+  }
+
+  // Damage flash
+  if (flash > 0) {
+    ctx.fillStyle = `rgba(231, 76, 60, ${flash})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Overlays
+  if (state === 'ready') {
+    dim(0.55);
+    centerText('Ready to catch?', 300, 'bold 34px system-ui, sans-serif', '#ffd76a');
+    centerText('Click, tap, or press Space to start', 345, '18px system-ui, sans-serif', '#ffffff');
+    if (best > 0) centerText('Best: ' + best, 385, '18px system-ui, sans-serif', '#ffffff');
+  } else if (state === 'over') {
+    dim(0.6);
+    centerText('Game Over!', 290, 'bold 36px system-ui, sans-serif', '#ff6b6b');
+    centerText('Score: ' + score, 335, 'bold 22px system-ui, sans-serif', '#ffffff');
+    centerText('Best: ' + best, 365, '18px system-ui, sans-serif', '#ffd76a');
+    if (score >= best && score > 0) centerText('New best! 🎉', 395, 'bold 18px system-ui, sans-serif', '#2ecc71');
+    centerText('Press Space or tap to play again', 435, '16px system-ui, sans-serif', '#ffffff');
+  }
+}
+
+function dim(alpha) {
+  ctx.fillStyle = `rgba(0, 0, 0, ${alpha})`;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function centerText(text, y, font, color) {
+  ctx.font = font;
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.fillText(text, W / 2, y);
+}
+
+// ----- Loop -----
+function frame(ts) {
+  const dt = Math.min((ts - last) / 1000 || 0, 0.05);
+  last = ts;
+  t += dt;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
