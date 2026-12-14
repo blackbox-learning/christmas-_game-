@@ -141,6 +141,10 @@ async def ws_endpoint(ws: WebSocket):
             "stamina": CONFIG.stamina_max,
             "stun_until": 0.0,
             "boost_until": 0.0,
+            "chilled_until": 0.0,
+            "dash_until": 0.0,
+            "dash_cd": 0.0,
+            "throw_cd": 0.0,
             "spectator": mid_round,
             "name": name,
             "color": f"hsl({random.randint(0, 359)},80%,55%)",
@@ -194,6 +198,18 @@ async def ws_endpoint(ws: WebSocket):
             if msg.get("start"):
                 if pid == room.host_id() and room.game["phase"] in ("lobby", "game_over"):
                     room.start_game(t_now)
+                continue
+
+            if msg.get("dash"):
+                ddx, ddy = float(msg.get("dx", 0)), float(msg.get("dy", 0))
+                if math.isfinite(ddx) and math.isfinite(ddy):
+                    room.trigger_dash(pid, ddx, ddy, t_now)
+                continue
+
+            if msg.get("throw"):
+                tx, ty = float(msg.get("tx", 0)), float(msg.get("ty", 0))
+                if math.isfinite(tx) and math.isfinite(ty):
+                    room.throw_snowball(pid, tx, ty, t_now)
                 continue
 
             dx, dy = float(msg.get("dx", 0)), float(msg.get("dy", 0))

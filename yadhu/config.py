@@ -10,7 +10,7 @@ MAP_DATA_PATH = STATIC_DIR / "map.json"
 
 @dataclass(frozen=True)
 class GameConfig:
-    """Tunable gameplay, hazard, Krampus AI, and server timing parameters."""
+    """Tunable gameplay, hazard, Krampus AI, event, and server parameters."""
 
     # Movement & simulation (tuned for 6000x4000 map: ~31-38s crossing)
     speed: float = 190.0            # base map units per second
@@ -19,11 +19,34 @@ class GameConfig:
     spatial_cell_size: int = 200    # uniform spatial grid cell size
     collision_iterations: int = 3   # solver passes to prevent corner snagging
 
-    # Sprint & stamina (non-holders only)
+    # Sprint, snow-dash & stamina
     sprint_mult: float = 1.38
     stamina_max: float = 100.0
     stamina_drain: float = 34.0     # per second while sprinting
     stamina_regen: float = 20.0     # per second while not sprinting
+    dash_speed_mult: float = 2.15
+    dash_dur_s: float = 0.26
+    dash_cooldown_s: float = 5.5
+    dash_stamina_cost: float = 22.0
+
+    # Snowballs
+    snowball_speed: float = 520.0
+    snowball_radius: float = 15.0
+    snowball_ttl_s: float = 0.95
+    snowball_cooldown_s: float = 2.6
+    snowball_slow_mult: float = 0.52
+    snowball_slow_dur_s: float = 1.6
+
+    # Bonus presents (risk/reward side objectives)
+    bonus_gift_count: int = 3
+    bonus_gift_pts: int = 2
+    bonus_gift_pick_r: float = 32.0
+    bonus_gift_respawn_s: float = 24.0
+
+    # Dynamic night events
+    event_interval_s: float = 38.0
+    event_dur_s: float = 14.0
+    blood_moon_steal_pts: int = 2
 
     # Environmental hazards & pickups
     snowdrift_slow: float = 0.62    # speed multiplier inside deep snowdrifts
