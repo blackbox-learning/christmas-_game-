@@ -1107,6 +1107,280 @@ function buildHazardsAndPickups(map) {
 let sleighController = null;
 let krampusController = null;
 let built = false;
+let starSystem = null;
+let skyAuroraMat = null;
+let skyAuroraMesh = null;
+let toyWheelGroup = null;
+const giantTreeStars = [];
+
+function buildFestiveAttractions(map) {
+  const kx = map.width / 8000;
+  const ky = map.height / 5400;
+  const dummy = new THREE.Object3D();
+
+  // 1. Twinkling starfield + glowing Aurora Borealis Sky Ribbon
+  const STAR_N = 450;
+  const starPos = new Float32Array(STAR_N * 3);
+  for (let i = 0; i < STAR_N; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const rad = 260 + Math.random() * 780;
+    starPos[i * 3] = Math.cos(ang) * rad;
+    starPos[i * 3 + 1] = 90 + Math.random() * 440;
+    starPos[i * 3 + 2] = Math.sin(ang) * rad;
+  }
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+  starSystem = new THREE.Points(
+    starGeo,
+    new THREE.PointsMaterial({ color: 0xe6f4ff, size: 2.6, transparent: true, opacity: 0.85, fog: false, depthWrite: false })
+  );
+  starSystem.frustumCulled = false;
+  scene.add(starSystem);
+
+  skyAuroraMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+    uniforms: { uTime: { value: 0 } },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec3 p = position;
+        p.z += sin(uv.x * 18.8 + 1.2) * 32.0;
+        p.y += cos(uv.x * 12.5) * 14.0;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      varying vec2 vUv;
+      void main() {
+        float w1 = sin(vUv.x * 24.0 + uTime * 0.55) * 0.5 + 0.5;
+        float w2 = cos(vUv.x * 14.0 - uTime * 0.35) * 0.5 + 0.5;
+        float vert = smoothstep(0.0, 0.25, vUv.y) * pow(1.0 - vUv.y, 1.45);
+        float edge = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x);
+        vec3 col = mix(vec3(0.14, 0.95, 0.62), vec3(0.45, 0.42, 0.98), w2 * 0.75 + vUv.y * 0.35);
+        gl_FragColor = vec4(col, vert * edge * (0.20 + 0.28 * w1));
+      }
+    `,
+  });
+  skyAuroraMesh = new THREE.Mesh(new THREE.PlaneGeometry(1600, 180, 64, 1), skyAuroraMat);
+  skyAuroraMesh.position.set(map.width * SCALE * 0.5, 195, map.height * SCALE * 0.5 - 420);
+  scene.add(skyAuroraMesh);
+
+  // 2. Giant Decorated Christmas Trees with spinning golden stars & colored ornaments
+  giantTreeStars.length = 0;
+  const treeSpots = [
+    [520 * kx, 2400 * ky],
+    [6680 * kx, 2380 * ky],
+    [3540 * kx, 2440 * ky],
+    [5560 * kx, 1080 * ky],
+  ];
+  const giantTrunkGeos = [];
+  const giantPineGeos = [];
+  const giantSnowGeos = [];
+  const ornamentCoords = [];
+  const ornamentColors = [0xff3b4e, 0xffd24d, 0x38e8ff, 0x45ff82, 0xd86bff];
+  const starGeo = new THREE.OctahedronGeometry(1.75, 0);
+  const starMat = new THREE.MeshBasicMaterial({ color: 0xffe26a });
+
+  treeSpots.forEach(([txRaw, tyRaw]) => {
+    const tx = txRaw * SCALE;
+    const tz = tyRaw * SCALE;
+    giantTrunkGeos.push(placeGeo(new THREE.CylinderGeometry(0.9, 1.4, 5.0, 8), tx, 2.5, tz));
+    const tiers = [[7.4, 7.6, 7.2], [5.8, 6.8, 11.4], [4.2, 6.0, 15.2], [2.5, 5.0, 18.6]];
+    for (const [rad, h, yC] of tiers) {
+      giantPineGeos.push(placeGeo(new THREE.ConeGeometry(rad, h, 9), tx, yC, tz));
+      giantSnowGeos.push(placeGeo(new THREE.ConeGeometry(rad * 0.85, h * 0.42, 9), tx, yC + h * 0.30, tz));
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2 + yC;
+        ornamentCoords.push([tx + Math.cos(a) * (rad * 0.86), yC - h * 0.25, tz + Math.sin(a) * (rad * 0.86)]);
+      }
+    }
+    const star = new THREE.Mesh(starGeo, starMat);
+    star.position.set(tx, 22.4, tz);
+    star.scale.set(1.0, 1.4, 0.5);
+    scene.add(star);
+    giantTreeStars.push(star);
+  });
+
+  if (giantTrunkGeos.length) {
+    scene.add(new THREE.Mesh(mergeGeometries(giantTrunkGeos), new THREE.MeshLambertMaterial({ color: 0x452f21 })));
+    scene.add(new THREE.Mesh(mergeGeometries(giantPineGeos), new THREE.MeshLambertMaterial({ color: 0x164a32 })));
+    scene.add(new THREE.Mesh(mergeGeometries(giantSnowGeos), new THREE.MeshLambertMaterial({ color: 0xdcebf7 })));
+  }
+  if (ornamentCoords.length) {
+    const ornInst = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.45, 8, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      ornamentCoords.length
+    );
+    const col = new THREE.Color();
+    ornamentCoords.forEach(([ox, oy, oz], i) => {
+      dummy.position.set(ox, oy, oz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      ornInst.setMatrixAt(i, dummy.matrix);
+      ornInst.setColorAt(i, col.setHex(ornamentColors[i % ornamentColors.length]));
+    });
+    scene.add(ornInst);
+  }
+
+  // 3. Candy-Cane Racing Archways spanning major highways (Beach-Buggy track vibe!)
+  const archGeos = [];
+  const bannerGeos = [];
+  const archBulbCoords = [];
+  const arches = [
+    [1350 * kx, 2700 * ky, 0],
+    [2750 * kx, 2700 * ky, 0],
+    [4950 * kx, 2700 * ky, 0],
+    [6050 * kx, 2700 * ky, 0],
+    [3800 * kx, 1950 * ky, Math.PI / 2],
+    [3800 * kx, 3550 * ky, Math.PI / 2],
+  ];
+  arches.forEach(([axRaw, ayRaw, rot]) => {
+    const ax = axRaw * SCALE;
+    const az = ayRaw * SCALE;
+    const span = 34;
+    const pxOff = Math.sin(rot) * (span * 0.5);
+    const pzOff = Math.cos(rot) * (span * 0.5);
+    for (let seg = 0; seg < 7; seg++) {
+      const colHex = seg % 2 === 0 ? 0xe6293d : 0xf5f8fc;
+      const ySeg = 1.0 + seg * 2.0;
+      archGeos.push(placeGeo(new THREE.CylinderGeometry(0.95, 1.0, 2.0, 10), ax - pxOff, ySeg, az - pzOff, 0, colHex));
+      archGeos.push(placeGeo(new THREE.CylinderGeometry(0.95, 1.0, 2.0, 10), ax + pxOff, ySeg, az + pzOff, 0, colHex));
+    }
+    bannerGeos.push(placeGeo(new THREE.BoxGeometry(2.2, 2.2, span + 2.2), ax, 14.2, az, rot));
+    for (let k = -3; k <= 3; k++) {
+      const f = k * 4.2;
+      archBulbCoords.push([ax + Math.sin(rot) * f, 12.9, az + Math.cos(rot) * f]);
+    }
+  });
+  scene.add(new THREE.Mesh(mergeGeometries(archGeos), new THREE.MeshLambertMaterial({ vertexColors: true })));
+  scene.add(new THREE.Mesh(mergeGeometries(bannerGeos), new THREE.MeshLambertMaterial({ color: 0x163d2b, emissive: 0x0b2418 })));
+  if (archBulbCoords.length) {
+    const bulbs = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.45, 7, 5),
+      new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      archBulbCoords.length
+    );
+    const col = new THREE.Color();
+    archBulbCoords.forEach(([bx, by, bz], i) => {
+      dummy.position.set(bx, by, bz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      bulbs.setMatrixAt(i, dummy.matrix);
+      bulbs.setColorAt(i, col.setHex(ornamentColors[i % ornamentColors.length]));
+    });
+    scene.add(bulbs);
+  }
+
+  // 4. Roadside Snowmen Spectators (placed safely outside roads)
+  const snowBodyGeos = [];
+  const snowHatGeos = [];
+  const snowNoseGeos = [];
+  const snowmenCoords = [
+    [760 * kx, 2480 * ky, 0], [760 * kx, 2920 * ky, Math.PI],
+    [1950 * kx, 2480 * ky, 0], [3200 * kx, 2480 * ky, 0],
+    [4380 * kx, 2480 * ky, 0], [5680 * kx, 2480 * ky, 0],
+    [6450 * kx, 2480 * ky, Math.PI], [6450 * kx, 2920 * ky, Math.PI],
+    [3540 * kx, 2260 * ky, Math.PI / 2], [4060 * kx, 3140 * ky, -Math.PI / 2],
+    [4320 * kx, 4050 * ky, 0.5], [5200 * kx, 4120 * ky, -0.5],
+    [2380 * kx, 3620 * ky, 0], [5380 * kx, 1280 * ky, 0],
+  ];
+  snowmenCoords.forEach(([sxRaw, syRaw, rot]) => {
+    const sx = sxRaw * SCALE;
+    const sz = syRaw * SCALE;
+    snowBodyGeos.push(placeGeo(new THREE.SphereGeometry(1.1, 10, 8), sx, 1.0, sz));
+    snowBodyGeos.push(placeGeo(new THREE.SphereGeometry(0.8, 10, 8), sx, 2.5, sz));
+    snowBodyGeos.push(placeGeo(new THREE.SphereGeometry(0.55, 8, 8), sx, 3.65, sz));
+    snowHatGeos.push(placeGeo(new THREE.CylinderGeometry(0.65, 0.65, 0.14, 10), sx, 4.15, sz));
+    snowHatGeos.push(placeGeo(new THREE.CylinderGeometry(0.42, 0.45, 0.75, 10), sx, 4.55, sz));
+    const noseGeo = new THREE.ConeGeometry(0.14, 0.65, 6);
+    noseGeo.rotateX(Math.PI / 2);
+    snowNoseGeos.push(placeGeo(noseGeo, sx + Math.sin(rot) * 0.65, 3.62, sz + Math.cos(rot) * 0.65, rot));
+  });
+  scene.add(new THREE.Mesh(mergeGeometries(snowBodyGeos), new THREE.MeshLambertMaterial({ color: 0xeaf4ff })));
+  scene.add(new THREE.Mesh(mergeGeometries(snowHatGeos), new THREE.MeshLambertMaterial({ color: 0x1e242e })));
+  scene.add(new THREE.Mesh(mergeGeometries(snowNoseGeos), new THREE.MeshLambertMaterial({ color: 0xff7b1c })));
+
+  // 5. Glowing Ice Crystal Spires around the Frozen Lake shoreline
+  if (map.lake) {
+    const iceGeos = [];
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const ix = (map.lake.x + Math.cos(a) * (map.lake.rx + 45)) * SCALE;
+      const iz = (map.lake.y + Math.sin(a) * (map.lake.ry + 45)) * SCALE;
+      const h = 5.5 + (i % 4) * 2.4;
+      iceGeos.push(placeGeo(new THREE.ConeGeometry(1.8 + (i % 3) * 0.4, h, 5), ix, h * 0.45, iz, a));
+    }
+    scene.add(
+      new THREE.Mesh(
+        mergeGeometries(iceGeos),
+        new THREE.MeshLambertMaterial({ color: 0x72e0ff, emissive: 0x136a8a, transparent: true, opacity: 0.88 })
+      )
+    );
+  }
+
+  // 6. Glowing Racing Chevrons along Main Highway & Crossroad
+  const chevGeo = new THREE.PlaneGeometry(3.2, 4.8);
+  chevGeo.rotateX(-Math.PI / 2);
+  const chevCoords = [];
+  for (let x = 1400; x <= 6800; x += 650) {
+    chevCoords.push([x * kx * SCALE, 2700 * ky * SCALE, 0]);
+  }
+  const chevMesh = new THREE.InstancedMesh(
+    chevGeo,
+    new THREE.MeshBasicMaterial({ color: 0x4ef5c8, transparent: true, opacity: 0.42, depthWrite: false }),
+    chevCoords.length
+  );
+  chevCoords.forEach(([cx, cz, r], i) => {
+    dummy.position.set(cx, 0.06, cz);
+    dummy.rotation.set(0, r, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    chevMesh.setMatrixAt(i, dummy.matrix);
+  });
+  scene.add(chevMesh);
+
+  // 7. Giant Spinning Holiday Ferris-Wheel Landmark near Timber Mill Yard
+  toyWheelGroup = new THREE.Group();
+  const wx = 2250 * kx * SCALE;
+  const wz = 4080 * ky * SCALE;
+  const supportMat = new THREE.MeshLambertMaterial({ color: 0x3b4859 });
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 24, 1.1), supportMat);
+  legL.position.set(wx - 4.2, 11.5, wz);
+  legL.rotation.z = -0.18;
+  const legR = legL.clone();
+  legR.position.x = wx + 4.2;
+  legR.rotation.z = 0.18;
+  scene.add(legL, legR);
+
+  toyWheelGroup.position.set(wx, 21, wz);
+  const rimMat = new THREE.MeshLambertMaterial({ color: 0xffd24d, emissive: 0x5c3c00 });
+  const rimRing = new THREE.Mesh(new THREE.TorusGeometry(15, 0.55, 8, 28), rimMat);
+  const spokeMat = new THREE.MeshLambertMaterial({ color: 0xe6293d, emissive: 0x3b080e });
+  const innerSpokeGeo = new THREE.BoxGeometry(0.45, 30, 0.45);
+  for (let s = 0; s < 4; s++) {
+    const sp = new THREE.Mesh(innerSpokeGeo, spokeMat);
+    sp.rotation.z = (s / 4) * Math.PI;
+    toyWheelGroup.add(sp);
+  }
+  const podGeo = new THREE.BoxGeometry(2.4, 2.4, 2.4);
+  for (let p = 0; p < 8; p++) {
+    const a = (p / 8) * Math.PI * 2;
+    const pod = new THREE.Mesh(podGeo, new THREE.MeshBasicMaterial({ color: ornamentColors[p % ornamentColors.length] }));
+    pod.position.set(Math.cos(a) * 15, Math.sin(a) * 15, 0);
+    toyWheelGroup.add(pod);
+  }
+  toyWheelGroup.add(rimRing);
+  scene.add(toyWheelGroup);
+}
 
 export async function buildWorld() {
   if (built) return;
@@ -1118,6 +1392,7 @@ export async function buildWorld() {
   buildVillageStructures(map);
   buildInstancedProps(map);
   buildHazardsAndPickups(map);
+  buildFestiveAttractions(map);
   initSnowParticles();
   ensureDynamicPools();
   sleighController = createSantaSleigh(scene, snowSystem.material.map, () => {
@@ -1664,6 +1939,12 @@ const BLOOD_MOON_COLOR = new THREE.Color(0xff5e5e);
 
 export function updateEnvironment(dt, mine, yaw = 0, nightEvent = "") {
   skyDome.position.set(camera.position.x, 0, camera.position.z);
+  if (starSystem) starSystem.position.set(camera.position.x, 0, camera.position.z);
+  if (skyAuroraMat) skyAuroraMat.uniforms.uTime.value = performance.now() / 1000;
+  if (toyWheelGroup) toyWheelGroup.rotation.z += dt * 0.45;
+  for (let i = 0; i < giantTreeStars.length; i++) {
+    giantTreeStars[i].rotation.y += dt * 1.4;
+  }
 
   // Dynamic Night Events atmosphere
   const preset = QUALITY_PRESETS[currentQuality];
