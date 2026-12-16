@@ -1128,10 +1128,10 @@ function buildFestiveAttractions(map) {
     starPos[i * 3 + 1] = 90 + Math.random() * 440;
     starPos[i * 3 + 2] = Math.sin(ang) * rad;
   }
-  const starGeo = new THREE.BufferGeometry();
-  starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+  const starFieldGeo = new THREE.BufferGeometry();
+  starFieldGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
   starSystem = new THREE.Points(
-    starGeo,
+    starFieldGeo,
     new THREE.PointsMaterial({ color: 0xe6f4ff, size: 2.6, transparent: true, opacity: 0.85, fog: false, depthWrite: false })
   );
   starSystem.frustumCulled = false;
@@ -1184,7 +1184,7 @@ function buildFestiveAttractions(map) {
   const giantSnowGeos = [];
   const ornamentCoords = [];
   const ornamentColors = [0xff3b4e, 0xffd24d, 0x38e8ff, 0x45ff82, 0xd86bff];
-  const starGeo = new THREE.OctahedronGeometry(1.75, 0);
+  const treeStarGeo = new THREE.OctahedronGeometry(1.75, 0);
   const starMat = new THREE.MeshBasicMaterial({ color: 0xffe26a });
 
   treeSpots.forEach(([txRaw, tyRaw]) => {
@@ -1200,7 +1200,7 @@ function buildFestiveAttractions(map) {
         ornamentCoords.push([tx + Math.cos(a) * (rad * 0.86), yC - h * 0.25, tz + Math.sin(a) * (rad * 0.86)]);
       }
     }
-    const star = new THREE.Mesh(starGeo, starMat);
+    const star = new THREE.Mesh(treeStarGeo, starMat);
     star.position.set(tx, 22.4, tz);
     star.scale.set(1.0, 1.4, 0.5);
     scene.add(star);
