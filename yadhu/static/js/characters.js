@@ -58,7 +58,9 @@ const GEO = {
   kartWheel: new THREE.CylinderGeometry(0.36, 0.36, 0.24, 10),
   kartLamp: new THREE.SphereGeometry(0.11, 6, 6),
   kartGun: new THREE.CylinderGeometry(0.08, 0.11, 0.95, 8),
+  kartBumperRing: new THREE.TorusGeometry(1.38, 0.17, 7, 18),
   kartRackGift: new THREE.BoxGeometry(0.46, 0.42, 0.46),
+  shieldBubble: new THREE.SphereGeometry(2.15, 16, 12),
   hpBarBg: new THREE.PlaneGeometry(1.85, 0.20),
   hpBarFill: new THREE.PlaneGeometry(1.75, 0.13),
 };
@@ -87,6 +89,7 @@ const MAT = {
   rackGiftRed: new THREE.MeshLambertMaterial({ color: 0xe63946, emissive: 0x450b12 }),
   rackGiftBlue: new THREE.MeshLambertMaterial({ color: 0x38bdf8, emissive: 0x0b3a55 }),
   hpBg: new THREE.MeshBasicMaterial({ color: 0x0a111a, transparent: true, opacity: 0.78, depthTest: false }),
+  shieldMat: new THREE.MeshBasicMaterial({ color: 0x45f5ff, transparent: true, opacity: 0.28, wireframe: false, depthWrite: false, blending: THREE.AdditiveBlending }),
 };
 
 function makeLabel(text) {
@@ -384,9 +387,20 @@ function makePlayer(name, color, scene) {
     return gBox;
   });
 
-  kart.add(hull, hood, frontBumper, rearBumper, spoiler, strutL, strutR, lampL, lampR, gunL, gunR);
+  // Wraparound Bumper Car guard ring
+  const bumperRing = new THREE.Mesh(GEO.kartBumperRing, accentMat);
+  bumperRing.rotation.x = Math.PI / 2;
+  bumperRing.scale.set(0.86, 1.18, 1);
+  bumperRing.position.set(0, 0.34, 0.05);
+
+  kart.add(hull, hood, frontBumper, rearBumper, bumperRing, spoiler, strutL, strutR, lampL, lampR, gunL, gunR);
   kart.visible = false;
   rig.add(kart);
+
+  const shieldBubble = new THREE.Mesh(GEO.shieldBubble, MAT.shieldMat);
+  shieldBubble.position.set(0, 1.35, 0);
+  shieldBubble.visible = false;
+  group.add(shieldBubble);
 
   // Floating Kart HP bar (shown when damaged in Team mode)
   const hpGroup = new THREE.Group();
@@ -404,6 +418,7 @@ function makePlayer(name, color, scene) {
     group,
     rig,
     kart,
+    shieldBubble,
     wheels,
     rackGifts,
     hpGroup,
@@ -473,10 +488,17 @@ export function updatePlayers(sampledPlayers, scene, dt, cameraPos, holderId = 0
     const isHolder = p.id === holderId;
     const stunned = Boolean((p.flags || 0) & 1);
     const slipping = Boolean((p.flags || 0) & 128);
+    const shielded = Boolean((p.flags || 0) & 256);
     const carry = p.carry || 0;
     const hp = p.hp !== undefined ? p.hp : 100;
 
     m.kart.visible = isTeamMode;
+    m.shieldBubble.visible = shielded;
+    if (shielded) {
+      const sp = 1.0 + Math.sin(timeSec * 10 + p.id) * 0.06;
+      m.shieldBubble.scale.setScalar(sp);
+      m.shieldBubble.rotation.y = timeSec * 1.8;
+    }
     for (let gi = 0; gi < m.rackGifts.length; gi++) {
       m.rackGifts[gi].visible = isTeamMode && gi < carry;
       if (m.rackGifts[gi].visible) {

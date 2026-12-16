@@ -15,8 +15,8 @@ export const PHYSICS = {
   iceAccel: 3.2,
   boostMult: 1.32,
   snowballSlowMult: 0.52,
-  teamKartSpeedMult: 1.48,
-  teamKartCarrySlow: 0.93,
+  teamKartSpeedMult: 1.95,
+  teamKartCarrySlow: 0.94,
 };
 
 export const QUALITY_PRESETS = {
@@ -54,6 +54,18 @@ export const QUALITY_PRESETS = {
 
 const QUALITY_KEY = "giftchase_quality";
 const SETTINGS_KEY = "giftchase_settings";
+const SKY_MODE_KEY = "giftchase_skymode";
+
+export function getSavedSkyMode() {
+  const m = localStorage.getItem(SKY_MODE_KEY);
+  return m === "day" || m === "night" || m === "cycle" ? m : "cycle";
+}
+
+export function saveSkyMode(mode) {
+  if (mode === "day" || mode === "night" || mode === "cycle") {
+    localStorage.setItem(SKY_MODE_KEY, mode);
+  }
+}
 
 export function getSavedQuality() {
   const q = localStorage.getItem(QUALITY_KEY);

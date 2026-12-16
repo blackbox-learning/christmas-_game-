@@ -3,14 +3,22 @@ import {
   playBlasterShot,
   playBoing,
   playBoltHit,
+  playBombLaunch,
   playBoost,
+  playBumperCrash,
+  playCratePickup,
   playDash,
   playExplosion,
+  playFreezeRay,
   playJingleBells,
   playKartRam,
   playKrampusRoar,
+  playMinigunShot,
   playNightEvent,
   playPickup,
+  playRocketLaunch,
+  playShieldOn,
+  playShockwave,
   playSnowballHit,
   playSnowballThrow,
   playSteal,
@@ -18,7 +26,7 @@ import {
   updateAudio,
 } from "./audio.js";
 import { meshes, updatePlayers } from "./characters.js";
-import { getSavedSettings, saveQuality, saveSettings } from "./config.js";
+import { getSavedSettings, saveQuality, saveSettings, saveSkyMode } from "./config.js";
 import {
   beginIntroCamera,
   endIntroCamera,
@@ -62,12 +70,15 @@ import {
   getLoadedMap,
   getQuality,
   getRenderStats,
+  getSkyMode,
   getSleighPosition,
   loadMapData,
   renderScene,
   renderer,
   scene,
+  setSkyMode,
   triggerScreenShake,
+  triggerShockwaveRing,
   triggerSnowPuff,
   updateCamera,
   updateEnvironment,
@@ -81,17 +92,28 @@ const initialSettings = getSavedSettings();
 setInputSettings(initialSettings);
 setAudioSettings(initialSettings.volume, initialSettings.muted);
 
+const unlockAudio = () => initAudio();
+addEventListener("pointerdown", unlockAudio, { passive: true });
+addEventListener("keydown", unlockAudio, { passive: true });
+
 loadMapData()
   .then((m) => setCollisionMap(m))
   .catch((err) => console.error(err));
 
 initUI({
   initialRoom: getSessionState().room,
+  inviteRoom: getSessionState().inviteRoom,
   initialQuality: getQuality(),
+  initialSkyMode: getSkyMode(),
   initialSettings,
   onQualityChange: (q) => {
     const applied = applyQuality(q);
     saveQuality(applied);
+    return applied;
+  },
+  onSkyModeChange: (m) => {
+    const applied = setSkyMode(m);
+    saveSkyMode(applied);
     return applied;
   },
   onSettingsChange: (s) => {
@@ -151,8 +173,18 @@ initInput({
     const meMeta = gs && gs.me ? gs.me : null;
     const isTeam = gs && gs.m === "team";
     if (meMeta && (isTeam || gs.g[2] !== getSessionState().me) && meMeta[7] <= 0) {
-      if (isTeam) playBlasterShot();
-      else playSnowballThrow();
+      if (isTeam) {
+        const wId = meMeta[14] || 0;
+        if (wId === 1) playBombLaunch();
+        else if (wId === 3) playRocketLaunch();
+        else if (wId === 5) playMinigunShot();
+        else if (wId === 6) playFreezeRay();
+        else if (wId === 7) playShockwave();
+        else if (wId === 8) playShieldOn();
+        else playBlasterShot();
+      } else {
+        playSnowballThrow();
+      }
     }
     sendThrow(tx, tz);
   },
@@ -249,6 +281,26 @@ function frame(now) {
         triggerSnowPuff(ex, ey, 0xffe066);
         triggerScreenShake(0.75, 0.35);
         triggerFlash("#ffe066", 0.28);
+      } else if (kind === "bumper") {
+        playBumperCrash();
+        triggerSnowPuff(ex, ey, 0xffffff);
+        triggerScreenShake(0.40, 0.20);
+      } else if (kind === "crate") {
+        playCratePickup();
+        triggerSnowPuff(ex, ey, 0xb975ff);
+        triggerFlash("#b975ff", 0.25);
+      } else if (kind === "freeze_hit") {
+        playFreezeRay();
+        triggerSnowPuff(ex, ey, 0x99f2ff);
+        triggerFlash("#99f2ff", 0.25);
+      } else if (kind === "shockwave") {
+        playShockwave();
+        triggerShockwaveRing(ex, ey);
+        triggerScreenShake(0.95, 0.35);
+        triggerFlash("#52f2ff", 0.30);
+      } else if (kind === "shield") {
+        playShieldOn();
+        triggerSnowPuff(ex, ey, 0x45f5ff);
       } else if (kind === "frosty_boing") {
         playBoing();
         triggerSnowPuff(ex, ey, 0x52d8ff);
@@ -282,14 +334,18 @@ function frame(now) {
   const selfMesh = meshes.get(me);
   const selfRow = gs ? gs.p.find((r) => r[0] === me) : null;
   const onIce = selfRow ? Boolean((selfRow[5] || 0) & 8) : false;
+  const nightEventKind = phase === "playing" && gs && gs.ne ? gs.ne[0] : "";
   updateAudio(dt, {
-    phase,
+    phase: session.playing ? phase : "home",
+    mode: gs ? gs.m : "krampus",
+    leftSecs: gs ? gs.s[3] : 0,
     speed: selfMesh ? selfMesh.smoothedSpeed : 0,
     onIce,
     krampusDist,
+    nightEvent: nightEventKind,
+    inKart: isTeamMode,
   });
 
-  const nightEventKind = phase === "playing" && gs && gs.ne ? gs.ne[0] : "";
   stepOverlays(dt, krampusDist, phase);
   updateMinimap(getLoadedMap(), gs, me, yaw, getLastPulseTimeMs());
   updateEnvironment(dt, camTarget, yaw, nightEventKind);

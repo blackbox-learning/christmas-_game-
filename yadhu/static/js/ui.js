@@ -1,4 +1,5 @@
 import { QUALITY_PRESETS } from "./config.js";
+import { renderQRToCanvas } from "../vendor/qrcode.js";
 
 const home = document.getElementById("home");
 const nameInput = document.getElementById("nameInput");
@@ -35,12 +36,25 @@ const sensSlider = document.getElementById("sensSlider");
 const invertChk = document.getElementById("invertChk");
 const volSlider = document.getElementById("volSlider");
 const muteChk = document.getElementById("muteChk");
-const qualityOpts = Array.from(document.querySelectorAll(".qopt"));
+const qualityOpts = Array.from(document.querySelectorAll(".qopt[data-q]"));
+const skyOpts = Array.from(document.querySelectorAll(".sopt[data-sky]"));
 const modeBtns = Array.from(document.querySelectorAll(".modeBtn"));
 const perfStatsEl = document.getElementById("perfStats");
 const minimap = document.getElementById("minimap");
 const mmCtx = minimap.getContext("2d");
+const lanBox = document.getElementById("lanBox");
+const lanTitle = document.getElementById("lanTitle");
+const lanUrlEl = document.getElementById("lanUrl");
+const homeQr = document.getElementById("homeQr");
+const copyLanBtn = document.getElementById("copyLanBtn");
+const lobbyQr = document.getElementById("lobbyQr");
+const lobbyInviteUrlEl = document.getElementById("lobbyInviteUrl");
+const copyInviteBtn = document.getElementById("copyInviteBtn");
 export const hintEl = document.getElementById("hint");
+
+let activeRoomCode = "";
+let shareBaseUrl = location.origin;
+let homeShareUrl = location.origin;
 
 const mmss = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 let showPerf = false;
@@ -175,6 +189,14 @@ export function updateMinimap(map, gs, me, yaw, lastPulseMs) {
         mmCtx.strokeRect(gx * sx - 2.5, gy * sy - 2.5, 5, 5);
       }
     }
+    if (ph === "playing" && gs.wc) {
+      mmCtx.fillStyle = "#b975ff";
+      for (const [cx, cy] of gs.wc) {
+        mmCtx.beginPath();
+        mmCtx.arc(cx * sx, cy * sy, 3.0, 0, Math.PI * 2);
+        mmCtx.fill();
+      }
+    }
     if (ph === "playing") {
       const myRow = gs.p.find((r) => r[0] === me);
       const myTeam = myRow ? myRow[6] : 0;
@@ -285,11 +307,62 @@ export function syncQualityUI(q) {
   }
 }
 
+export function syncSkyUI(mode) {
+  for (const btn of skyOpts) {
+    btn.classList.toggle("active", btn.dataset.sky === mode);
+  }
+}
+
+function copyTextWithFeedback(text, btn, origLabel) {
+  const done = () => {
+    btn.textContent = "Copied!";
+    setTimeout(() => (btn.textContent = origLabel), 1500);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+  } else {
+    fallbackCopy(text, done);
+  }
+}
+
+function fallbackCopy(text, onDone) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    document.execCommand("copy");
+    onDone();
+  } catch {}
+  document.body.removeChild(ta);
+}
+
+function refreshInviteDisplays() {
+  if (homeShareUrl) {
+    lanUrlEl.textContent = homeShareUrl;
+    try {
+      renderQRToCanvas(homeQr, homeShareUrl);
+    } catch {}
+  }
+  if (activeRoomCode) {
+    const invite = `${shareBaseUrl}/?room=${activeRoomCode}`;
+    lobbyInviteUrlEl.textContent = invite;
+    try {
+      renderQRToCanvas(lobbyQr, invite);
+    } catch {}
+  }
+}
+
 export function initUI({
   initialRoom,
+  inviteRoom,
   initialQuality,
+  initialSkyMode,
   initialSettings,
   onQualityChange,
+  onSkyModeChange,
   onSettingsChange,
   onEnter,
   onStart,
@@ -297,11 +370,35 @@ export function initUI({
   onSettingsToggle,
 }) {
   nameInput.value = localStorage.getItem("name") || "";
-  codeInput.value = initialRoom || "";
+  codeInput.value = inviteRoom || initialRoom || "";
+  if (inviteRoom) {
+    homeMsg.textContent = `Invite link ready for room ${inviteRoom} — enter your name & click Join!`;
+  }
   syncQualityUI(initialQuality);
+  syncSkyUI(initialSkyMode);
+
+  fetch("/api/info")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((info) => {
+      if (!info) return;
+      shareBaseUrl = info.is_local ? info.lan_url : location.origin;
+      homeShareUrl = inviteRoom ? `${shareBaseUrl}/?room=${inviteRoom}` : shareBaseUrl;
+      lanTitle.textContent = info.is_local
+        ? "📡 Play on Same Wi-Fi (No Internet)"
+        : "🌐 Share Game Link / QR";
+      lanBox.style.display = "flex";
+      refreshInviteDisplays();
+    })
+    .catch(() => {});
+
+  copyLanBtn.onclick = () => copyTextWithFeedback(homeShareUrl, copyLanBtn, "Copy Join Link");
+  copyInviteBtn.onclick = () => {
+    const invite = activeRoomCode ? `${shareBaseUrl}/?room=${activeRoomCode}` : shareBaseUrl;
+    copyTextWithFeedback(invite, copyInviteBtn, "Copy Invite Link");
+  };
 
   let settings = { ...initialSettings };
-  let selectedMode = localStorage.getItem("giftchase_mode") || "krampus";
+  let selectedMode = localStorage.getItem("giftchase_mode") || "team";
   for (const btn of modeBtns) {
     btn.classList.toggle("active", btn.dataset.mode === selectedMode);
     btn.onclick = () => {
@@ -319,6 +416,12 @@ export function initUI({
     btn.onclick = () => {
       const applied = onQualityChange(btn.dataset.q);
       syncQualityUI(applied);
+    };
+  }
+  for (const btn of skyOpts) {
+    btn.onclick = () => {
+      const applied = onSkyModeChange(btn.dataset.sky);
+      syncSkyUI(applied);
     };
   }
 
@@ -373,13 +476,9 @@ export function initUI({
   lobbyStartBtn.onclick = () => onStart();
   roundAgainBtn.onclick = () => onStart();
 
-  document.getElementById("copyCodeBtn").onclick = async () => {
-    const code = lobbyCode.textContent.trim();
-    try {
-      await navigator.clipboard.writeText(code);
-      document.getElementById("copyCodeBtn").textContent = "Copied!";
-      setTimeout(() => (document.getElementById("copyCodeBtn").textContent = "Copy code"), 1500);
-    } catch {}
+  document.getElementById("copyCodeBtn").onclick = () => {
+    const code = activeRoomCode || lobbyCode.textContent.trim().slice(0, 4);
+    copyTextWithFeedback(code, document.getElementById("copyCodeBtn"), "Copy code");
   };
 
   addEventListener("keydown", (e) => {
@@ -436,9 +535,11 @@ export function showError(msg) {
 }
 
 export function showRoom(room) {
+  activeRoomCode = room;
   roomTag.textContent = "Room: " + room;
   lobbyCode.textContent = room;
   topLeft.style.display = "flex";
+  refreshInviteDisplays();
 }
 
 function renderFeed() {
@@ -451,7 +552,7 @@ function renderFeed() {
       const cls =
         it.kind.startsWith("krampus") || it.kind === "ko" || it.kind === "bomb_boom"
           ? " danger"
-          : it.kind === "boost" || it.kind === "extract"
+          : it.kind === "boost" || it.kind === "extract" || it.kind === "crate"
           ? " boost"
           : "";
       return `<div class="feedLine${cls}">${it.text}</div>`;
@@ -531,7 +632,15 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
         const top = scoreList[0];
         const tie = scoreList[1] && top && scoreList[1][1] === top[1];
         roundTitle.textContent = "Final Results";
-        roundMsg.textContent = !top ? "Game Over" : tie ? "It's a tie!" : `🏆 ${top[0]} wins the night!`;
+        if (mode === "team" && gs.ts) {
+          const [t1, t2] = gs.ts;
+          roundMsg.textContent =
+            t1 > t2 ? `🏆 🔴 RED ELVES WIN THE MATCH! (${t1} - ${t2})`
+            : t2 > t1 ? `🏆 🟢 GREEN GRINCHES WIN THE MATCH! (${t2} - ${t1})`
+            : `🤝 TIED TEAM MATCH! (${t1} - ${t2})`;
+        } else {
+          roundMsg.textContent = !top ? "Game Over" : tie ? "It's a tie!" : `🏆 ${top[0]} wins the night!`;
+        }
         roundCountdown.textContent = isHost ? "Click Play Again or press Enter." : "Waiting for the host...";
         roundAgainBtn.style.display = isHost ? "inline-block" : "none";
       }
@@ -555,8 +664,23 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
       const [, stamina, , nearFire, boosted, stunned, dashCd, throwCd, chilled, dashing, portalCd, slipping] = meMeta;
       const carry = meMeta[12] || 0;
       const hp = meMeta[13] !== undefined ? meMeta[13] : 100;
+      const wId = meMeta[14] || 0;
+      const wAmmo = meMeta[15] || 0;
       const isTeam = mode === "team";
       const cantAct = !isTeam && holderId === me;
+
+      const weaponNames = [
+        "🔫 Blaster (∞)",
+        `💣 Bomb (x${wAmmo})`,
+        `💥 3-Way Gun (x${wAmmo})`,
+        `🚀 Rocket (x${wAmmo})`,
+        `🪤 Mine (x${wAmmo})`,
+        `🔥 Minigun (x${wAmmo})`,
+        `❄️ Freeze Ray (x${wAmmo})`,
+        `⚡ Shockwave (x${wAmmo})`,
+        `🛡️ Magnet Shield (x${wAmmo})`,
+      ];
+      const activeWeaponTxt = weaponNames[wId] || weaponNames[0];
 
       staminaWrap.style.display = "flex";
       staminaFill.style.width = `${Math.max(0, Math.min(100, isTeam ? hp : stamina))}%`;
@@ -571,19 +695,17 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
         : boosted
         ? "linear-gradient(90deg, #4ef5c8, #ffe066)"
         : "linear-gradient(90deg, #3ac7f2, #7ef9c8)";
-      const dashLabel = isTeam ? "Ram" : "Dash";
+      const dashLabel = isTeam ? "Bumper Ram" : "Dash";
       const dashText = cantAct ? "Dash: --" : dashCd > 0 ? `${dashLabel}: ${dashCd}s` : `Space: ${dashLabel}`;
       const throwText = isTeam
-        ? throwCd > 0
-          ? "Blaster: Cooling"
-          : "Click/F: Blaster Ready"
+        ? `${activeWeaponTxt}${throwCd > 0 ? " · Cooling" : ""}`
         : cantAct
         ? "Snowball: --"
         : throwCd > 0
         ? `Snowball: ${throwCd}s`
         : "Click/F: Snowball";
       staminaLabel.textContent = isTeam
-        ? `❤️ HP ${hp}/100 · 🎁 ${carry}/3 · ⚡ ${stamina}% · ${dashText} · ${throwText}`
+        ? `❤️ HP ${hp}/100 · 🎁 ${carry}/3 · ${throwText} · ${dashText}`
         : cantAct
         ? "Carrying Cursed Gift (No Sprint/Dash)"
         : `Stamina ${stamina}% · ${dashText} · ${throwText}`;
@@ -592,6 +714,7 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
       const flags = selfRow ? selfRow[5] || 0 : 0;
       const chips = [];
       if (isTeam && carry > 0) chips.push(`🎁 Carrying ${carry}/3 -> Deliver to Base!`);
+      if (flags & 256) chips.push("🛡️ Magnet Shield Active!");
       if (flags & 8) chips.push("❄️ Slippery Ice");
       if (flags & 16) chips.push("🌨️ Deep Snowdrift (Slow)");
       if (nearFire) chips.push("🔥 Bonfire Warmth (2x Stamina)");
@@ -655,11 +778,18 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
       giftLine = "Search inside the aurora zone!";
     }
     const shrineNote = ph === "playing" && gs.sh && !gs.sh[2] ? `  ·  Shrine in ${gs.sh[4]}s` : "";
-    const teamBanner = mode === "team" && gs.ts ? `🔴 Elves ${gs.ts[0]}  vs  🟢 Grinches ${gs.ts[1]}  ·  ` : "";
+    const teamBanner =
+      mode === "team" && gs.rts
+        ? `🔴 Elves ${gs.rts[0]}/${gs.rts[2]}  vs  🟢 Grinches ${gs.rts[1]}/${gs.rts[2]}  ·  No Time Limit!`
+        : mode === "team" && gs.ts
+        ? `🔴 Elves ${gs.ts[0]}  vs  🟢 Grinches ${gs.ts[1]}  ·  `
+        : "";
 
     hud.textContent =
       ph === "playing"
-        ? `${teamBanner}Round ${round}/${total}  ·  ${mmss(left)}${shrineNote}\n${giftLine}`
+        ? mode === "team"
+          ? `${teamBanner} (Round ${round}/${total})\n${giftLine}`
+          : `${teamBanner}Round ${round}/${total}  ·  ${mmss(left)}${shrineNote}\n${giftLine}`
         : ph === "intro"
         ? `Round ${round}/${total}  ·  Look up at Santa!`
         : "";

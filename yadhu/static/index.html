@@ -86,6 +86,14 @@
   button.qopt { font-size: 13px; padding: 6px 12px; border-radius: 6px; border: 0;
                 background: rgba(255,255,255,.16); color: #fff; cursor: pointer; }
   button.qopt.active { background: #2b8a57; }
+  .lanBox { display: none; align-items: center; gap: 12px; background: rgba(8,18,32,.72);
+            border: 1px solid rgba(130,210,255,.26); padding: 8px 14px; border-radius: 12px; max-width: 480px; }
+  .lanBox canvas, .lobbyInvite canvas { border-radius: 6px; background: #fff; display: block; flex-shrink: 0; }
+  .lanTitle { font-size: 13px; font-weight: 700; color: #8cf5b5; }
+  .lanUrl { font-size: 14px; color: #eef5fc; font-family: ui-monospace, monospace; word-break: break-all; margin-top: 2px; }
+  .lobbyInvite { display: flex; align-items: center; gap: 12px; background: rgba(0,0,0,.30);
+                 border: 1px solid rgba(255,255,255,.10); padding: 8px 10px; border-radius: 10px; margin-bottom: 12px; }
+  .inviteUrlText { font-size: 12px; font-family: ui-monospace, monospace; color: #9cd4ff; word-break: break-all; }
 
   /* Lobby & Round End Panels */
   .modalPanel { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
@@ -123,27 +131,45 @@
     <div class="subtitle">SANTA'S MIDNIGHT VILLAGE</div>
     <input id="nameInput" maxlength="12" placeholder="Your name" autocomplete="off">
     <div class="modeRow">
-      <button type="button" class="modeBtn active" data-mode="krampus">👹 Krampus Night<small>Solo Horror + Extraction</small></button>
-      <button type="button" class="modeBtn" data-mode="team">🎄 Elves vs Grinch<small>Battle Karts · Blasters · Multi-Gifts</small></button>
+      <button type="button" class="modeBtn active" data-mode="team">🎄 Elves vs Grinch<small>Bumper Karts · Weapons · First to 25</small></button>
       <button type="button" class="modeBtn" data-mode="chaos">💣 Fruitcake Chaos<small>Hot-Potato Bomb + Slips</small></button>
+      <button type="button" class="modeBtn" data-mode="krampus">👹 Krampus Night<small>Solo Horror + Extraction</small></button>
     </div>
     <button class="primary" id="createBtn">Create room</button>
     <div class="row">
       <input id="codeInput" maxlength="4" placeholder="CODE" style="width:110px;text-transform:uppercase">
       <button class="primary" id="joinBtn" style="padding:10px 26px">Join</button>
     </div>
-    <div class="qualityRow">
-      <span>Graphics:</span>
-      <button type="button" class="qopt" data-q="low">Low</button>
-      <button type="button" class="qopt" data-q="medium">Medium</button>
-      <button type="button" class="qopt" data-q="high">High</button>
+    <div class="row" style="flex-wrap:wrap;justify-content:center">
+      <div class="qualityRow">
+        <span>Graphics:</span>
+        <button type="button" class="qopt" data-q="low">Low</button>
+        <button type="button" class="qopt" data-q="medium">Medium</button>
+        <button type="button" class="qopt" data-q="high">High</button>
+      </div>
+      <div class="qualityRow">
+        <span>Sky:</span>
+        <button type="button" class="qopt sopt" data-sky="cycle">🌅 Cycle</button>
+        <button type="button" class="qopt sopt" data-sky="day">☀️ Day</button>
+        <button type="button" class="qopt sopt" data-sky="night">🌙 Night</button>
+      </div>
+    </div>
+    <div id="lanBox" class="lanBox">
+      <canvas id="homeQr" width="96" height="96" title="Scan with phone/laptop on same Wi-Fi"></canvas>
+      <div>
+        <div id="lanTitle" class="lanTitle">📡 Play on Same Wi-Fi (No Internet)</div>
+        <div id="lanUrl" class="lanUrl">Detecting Wi-Fi link...</div>
+        <div style="margin-top:6px">
+          <button type="button" id="copyLanBtn" class="pillBtn">Copy Join Link</button>
+        </div>
+      </div>
     </div>
     <div id="homeMsg"></div>
     <button class="link" id="howBtn">How to play</button>
     <div id="how">
-      Watch Santa drop the <b>Cursed Gift</b>, hunt inside the aurora zone, then <b>extract at the glowing Shrine</b> (+12 pts) before Krampus catches you!<br>
-      In <b>Elves vs Grinch</b>: drive <b>Battle Karts</b>, fire <b>Candy-Cane Blasters</b> (Click / Hold / F), Turbo-Ram (Space), scoop up to <b>3 Gifts</b>, and deliver to your Team Base!<br><br>
-      <b>W A S D</b> move/drive · <b>Shift</b> boost · <b>Space</b> dash/ram · <b>Click / F</b> shoot · <b>Mouse</b> look · <b>Enter</b> start · <b>Esc</b> mouse/settings
+      In <b>Elves vs Grinch (Main Team Mode)</b>: drive <b>Bumper Karts</b>, crash into rivals, grab <b>❓ 8 Mystery Crate Weapons</b> (Bombs, 3-Way Gun, Homing Rockets, Landmines, Minigun, Freeze Ray, Shockwave EMP, Magnet Shield), collect up to <b>3 Gifts</b>, and deliver to your Base! <b>No time limit</b> — first team to <b>25 pts</b> wins the round!<br>
+      In <b>Krampus / Fruitcake Chaos</b>: hunt Santa's gift inside the aurora zone and survive!<br><br>
+      <b>W A S D</b> drive/move · <b>Shift</b> boost · <b>Space</b> turbo-ram · <b>Click / Hold / F</b> fire weapon · <b>Mouse</b> look · <b>Enter</b> start · <b>Esc</b> mouse/settings
     </div>
   </div>
 
@@ -178,6 +204,14 @@
       <div class="codeBox">
         <span>Room: <b id="lobbyCode">----</b></span>
         <button id="copyCodeBtn" class="pillBtn">Copy code</button>
+      </div>
+      <div class="lobbyInvite">
+        <canvas id="lobbyQr" width="104" height="104" title="Scan to join this room"></canvas>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:12px;color:#b8cde3;margin-bottom:3px">Invite friends (same Wi-Fi or online):</div>
+          <div id="lobbyInviteUrl" class="inviteUrlText">----</div>
+          <button type="button" id="copyInviteBtn" class="pillBtn" style="margin-top:6px">Copy Invite Link</button>
+        </div>
       </div>
       <ul id="lobbyPlayers" class="playerList"></ul>
       <div id="lobbyHint" style="font-size:14px;color:#b8cde3;margin-bottom:12px"></div>
@@ -218,6 +252,14 @@
         </div>
       </div>
       <div class="settingRow">
+        <span>Time of Day</span>
+        <div style="display:flex;gap:6px">
+          <button type="button" class="qopt sopt" data-sky="cycle">🌅 Cycle</button>
+          <button type="button" class="qopt sopt" data-sky="day">☀️ Day</button>
+          <button type="button" class="qopt sopt" data-sky="night">🌙 Night</button>
+        </div>
+      </div>
+      <div class="settingRow">
         <label for="sensSlider">Mouse Sensitivity</label>
         <input id="sensSlider" type="range" min="0.3" max="2.5" step="0.1" value="1.0">
       </div>
@@ -241,6 +283,6 @@
 
   <canvas id="minimap" width="210" height="140"></canvas>
   <div id="perfStats"></div>
-  <script type="module" src="/static/js/main.js?v=9"></script>
+  <script type="module" src="/static/js/main.js?v=17"></script>
 </body>
 </html>
