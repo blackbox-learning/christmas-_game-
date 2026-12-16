@@ -14,7 +14,7 @@ const FOG_COLOR = 0x162231;
 scene.background = new THREE.Color(FOG_COLOR);
 scene.fog = new THREE.FogExp2(FOG_COLOR, QUALITY_PRESETS.medium.fogDensity);
 
-export const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 1200);
+export const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 1800);
 
 // Horror midnight dusk lighting: cold hemisphere + moonlight + player flashlight
 const hemiLight = new THREE.HemisphereLight(0x5b7ea8, 0x121923, 0.56);
@@ -68,7 +68,7 @@ const skyMat = new THREE.ShaderMaterial({
     }
   `,
 });
-const skyDome = new THREE.Mesh(new THREE.SphereGeometry(1050, 24, 16), skyMat);
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(1600, 24, 16), skyMat);
 scene.add(skyDome);
 
 addEventListener("resize", () => {
@@ -210,7 +210,7 @@ function buildGroundAndMountains(map) {
   const bMaxZ = (map.bounds ? map.bounds.maxY : map.height - 160) * SCALE;
 
   // Subdivided ground with flat playable interior and rolling snowy foothills outside bounds
-  const gGeo = new THREE.PlaneGeometry(W + 1000, H + 1000, 160, 110);
+  const gGeo = new THREE.PlaneGeometry(W + 1600, H + 1600, 200, 140);
   gGeo.rotateX(-Math.PI / 2);
   gGeo.translate(W / 2, 0, H / 2);
 
@@ -314,8 +314,8 @@ function buildGroundAndMountains(map) {
   const centerX = (bMinX + bMaxX) / 2;
   const centerZ = (bMinZ + bMaxZ) / 2;
   const rings = [
-    { count: 96, extraPad: 2.0, minH: 58, varH: 36, minRad: 36, varRad: 14 },
-    { count: 54, extraPad: 62, minH: 115, varH: 60, minRad: 80, varRad: 28 },
+    { count: 160, extraPad: 2.0, minH: 64, varH: 40, minRad: 48, varRad: 18 },
+    { count: 90, extraPad: 72, minH: 125, varH: 65, minRad: 95, varRad: 32 },
   ];
   for (const ring of rings) {
     for (let i = 0; i < ring.count; i++) {
@@ -661,8 +661,10 @@ function buildInstancedProps(map) {
     scene.add(rockInst);
   }
 
-  // Lamp posts along roads, central square, church, mill, and east hamlet (8000x5400)
+  // Lamp posts scaled automatically with map dimensions
   lampPositions.length = 0;
+  const kx = map.width / 8000;
+  const ky = map.height / 5400;
   const lampCoords = [
     [900, 2580], [900, 2820], [1600, 2580], [2350, 2820], [3100, 2580],
     [3560, 2460], [4040, 2460], [3560, 2940], [4040, 2940],
@@ -671,7 +673,7 @@ function buildInstancedProps(map) {
     [2050, 4000], [5350, 3850], [6150, 3380], [2500, 2700], [6150, 1960],
   ];
   for (const [lx, ly] of lampCoords) {
-    const v = new THREE.Vector3(lx * SCALE + 0.65, 3.8, ly * SCALE);
+    const v = new THREE.Vector3(lx * kx * SCALE + 0.65, 3.8, ly * ky * SCALE);
     lampPositions.push(v);
     warmLightSpots.push(v);
   }
@@ -856,7 +858,7 @@ let sbMineMat = null;
 function makeBaseZone(colorHex, glowHex) {
   const g = new THREE.Group();
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(9.5, 11.4, 36),
+    new THREE.RingGeometry(13.5, 15.8, 36),
     new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,
@@ -869,7 +871,7 @@ function makeBaseZone(colorHex, glowHex) {
   ring.position.y = 0.08;
 
   const innerFill = new THREE.Mesh(
-    new THREE.CircleGeometry(9.5, 36),
+    new THREE.CircleGeometry(13.5, 36),
     new THREE.MeshBasicMaterial({
       color: glowHex,
       transparent: true,
@@ -898,8 +900,8 @@ function makeBaseZone(colorHex, glowHex) {
   const postMat = new THREE.MeshLambertMaterial({ color: colorHex, emissive: glowHex, emissiveIntensity: 0.7 });
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.85, 5.2, 0.85), postMat);
-    post.position.set(Math.cos(a) * 10.4, 2.6, Math.sin(a) * 10.4);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.95, 5.8, 0.95), postMat);
+    post.position.set(Math.cos(a) * 14.5, 2.9, Math.sin(a) * 14.5);
     g.add(post);
   }
   g.add(ring, innerFill, skyPillar);
@@ -927,7 +929,7 @@ function ensureDynamicPools() {
   const wcRingGeo = new THREE.TorusGeometry(1.25, 0.14, 6, 16);
   const wcBoxMat = new THREE.MeshLambertMaterial({ color: 0x9b4dff, emissive: 0x4a1299 });
   const wcRingMat = new THREE.MeshBasicMaterial({ color: 0xffe066 });
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 18; i++) {
     const g = new THREE.Group();
     const c = new THREE.Mesh(wcBoxGeo, wcBoxMat);
     const r = new THREE.Mesh(wcRingGeo, wcRingMat);
@@ -965,7 +967,7 @@ function ensureDynamicPools() {
   const tgRibAGeo = new THREE.BoxGeometry(1.45, 1.45, 0.26);
   const tgRibBGeo = new THREE.BoxGeometry(0.26, 1.45, 1.45);
   const tgBeamGeo = new THREE.CylinderGeometry(0.32, 0.75, 15, 10, 1, true);
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 18; i++) {
     const g = new THREE.Group();
     const bx = new THREE.Mesh(tgGeo, tgBoxMat);
     const r1 = new THREE.Mesh(tgRibAGeo, tgRibMat);

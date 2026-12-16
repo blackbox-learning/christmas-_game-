@@ -15,7 +15,7 @@ export const PHYSICS = {
   iceAccel: 3.2,
   boostMult: 1.32,
   snowballSlowMult: 0.52,
-  teamKartSpeedMult: 1.52,
+  teamKartSpeedMult: 1.95,
   teamKartCarrySlow: 0.94,
 };
 

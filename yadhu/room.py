@@ -105,7 +105,7 @@ class Room:
         b2x, b2y = self.cfg.team_base_2
         for _ in range(40):
             gx, gy = self.game_map.free_spot()
-            if math.hypot(gx - b1x, gy - b1y) >= 650.0 and math.hypot(gx - b2x, gy - b2y) >= 650.0:
+            if math.hypot(gx - b1x, gy - b1y) >= 1100.0 and math.hypot(gx - b2x, gy - b2y) >= 1100.0:
                 return gx, gy
         return self.game_map.free_spot()
 
@@ -177,18 +177,18 @@ class Room:
         if self.mode == "team":
             # Fly straight along the main valley road so both Red & Green bases see Santa drop gifts!
             return {
-                "sx": round(self.cfg.team_base_1[0] - 120.0),
-                "sy": round(self.cfg.team_base_1[1] + random.uniform(-50.0, 50.0)),
+                "sx": round(self.cfg.team_base_1[0] - 240.0),
+                "sy": round(self.cfg.team_base_1[1] + random.uniform(-80.0, 80.0)),
                 "ox": round(self.game_map.width * 0.50),
-                "oy": round(self.game_map.height * 0.50 + random.uniform(-120.0, 120.0)),
-                "ex": round(self.cfg.team_base_2[0] + 900.0),
-                "ey": round(self.cfg.team_base_2[1] + random.uniform(-60.0, 60.0)),
+                "oy": round(self.game_map.height * 0.50 + random.uniform(-220.0, 220.0)),
+                "ex": round(self.cfg.team_base_2[0] + 1400.0),
+                "ey": round(self.game_map.team_base_2[1] if hasattr(self.game_map, "team_base_2") else self.cfg.team_base_2[1] + random.uniform(-90.0, 90.0)),
                 "drop_t": self.cfg.sleigh_drop_t,
                 "dur": self.cfg.intro_s,
             }
         gx, gy = self.gift["x"], self.gift["y"]
         # Start right behind West Gate so Santa passes directly in front of every player's camera!
-        sx = self.game_map.spawn_center_x - 160.0
+        sx = self.game_map.spawn_center_x - 240.0
         sy = self.game_map.spawn_center_y + random.uniform(-60.0, 60.0)
         ox = gx + random.uniform(-180.0, 180.0)
         oy = gy + random.uniform(-180.0, 180.0)
@@ -283,8 +283,8 @@ class Room:
                         "id": self.next_sb_id, "owner": pid, "team": team, "kind": 0,
                         "dmg": self.cfg.team_shotgun_dmg,
                         "x": p["x"] + ax * 18.0, "y": p["y"] + ay * 18.0,
-                        "vx": ax * 880.0, "vy": ay * 880.0,
-                        "until": now + 0.65,
+                        "vx": ax * 1060.0, "vy": ay * 1060.0,
+                        "until": now + 0.72,
                     })
                     self.next_sb_id += 1
             elif weapon == "rocket":
