@@ -156,7 +156,7 @@ async def ws_endpoint(ws: WebSocket):
 
     if qp.get("create"):
         code = new_code()
-        mode = qp.get("mode", "krampus").strip().lower()
+        mode = qp.get("mode", CONFIG.default_mode).strip().lower()
         rooms[code] = Room(code, GAME_MAP, CONFIG, mode=mode)
     else:
         code = qp.get("room", "").strip().upper()[:8]
@@ -206,6 +206,10 @@ async def ws_endpoint(ws: WebSocket):
             "stamina": CONFIG.stamina_max,
             "hp": CONFIG.team_max_hp,
             "carry": 0,
+            "weapon": "blaster",
+            "ammo": 0,
+            "bvx": 0.0,
+            "bvy": 0.0,
             "respawn_at": 0.0,
             "ram_cd": 0.0,
             "stun_until": 0.0,
