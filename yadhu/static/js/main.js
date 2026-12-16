@@ -81,6 +81,10 @@ const initialSettings = getSavedSettings();
 setInputSettings(initialSettings);
 setAudioSettings(initialSettings.volume, initialSettings.muted);
 
+const unlockAudio = () => initAudio();
+addEventListener("pointerdown", unlockAudio, { passive: true });
+addEventListener("keydown", unlockAudio, { passive: true });
+
 loadMapData()
   .then((m) => setCollisionMap(m))
   .catch((err) => console.error(err));
@@ -283,14 +287,18 @@ function frame(now) {
   const selfMesh = meshes.get(me);
   const selfRow = gs ? gs.p.find((r) => r[0] === me) : null;
   const onIce = selfRow ? Boolean((selfRow[5] || 0) & 8) : false;
+  const nightEventKind = phase === "playing" && gs && gs.ne ? gs.ne[0] : "";
   updateAudio(dt, {
-    phase,
+    phase: session.playing ? phase : "home",
+    mode: gs ? gs.m : "krampus",
+    leftSecs: gs ? gs.s[3] : 0,
     speed: selfMesh ? selfMesh.smoothedSpeed : 0,
     onIce,
     krampusDist,
+    nightEvent: nightEventKind,
+    inKart: isTeamMode,
   });
 
-  const nightEventKind = phase === "playing" && gs && gs.ne ? gs.ne[0] : "";
   stepOverlays(dt, krampusDist, phase);
   updateMinimap(getLoadedMap(), gs, me, yaw, getLastPulseTimeMs());
   updateEnvironment(dt, camTarget, yaw, nightEventKind);
