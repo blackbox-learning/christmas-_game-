@@ -140,11 +140,19 @@
       <input id="codeInput" maxlength="4" placeholder="CODE" style="width:110px;text-transform:uppercase">
       <button class="primary" id="joinBtn" style="padding:10px 26px">Join</button>
     </div>
-    <div class="qualityRow">
-      <span>Graphics:</span>
-      <button type="button" class="qopt" data-q="low">Low</button>
-      <button type="button" class="qopt" data-q="medium">Medium</button>
-      <button type="button" class="qopt" data-q="high">High</button>
+    <div class="row" style="flex-wrap:wrap;justify-content:center">
+      <div class="qualityRow">
+        <span>Graphics:</span>
+        <button type="button" class="qopt" data-q="low">Low</button>
+        <button type="button" class="qopt" data-q="medium">Medium</button>
+        <button type="button" class="qopt" data-q="high">High</button>
+      </div>
+      <div class="qualityRow">
+        <span>Sky:</span>
+        <button type="button" class="qopt sopt" data-sky="cycle">🌅 Cycle</button>
+        <button type="button" class="qopt sopt" data-sky="day">☀️ Day</button>
+        <button type="button" class="qopt sopt" data-sky="night">🌙 Night</button>
+      </div>
     </div>
     <div id="lanBox" class="lanBox">
       <canvas id="homeQr" width="96" height="96" title="Scan with phone/laptop on same Wi-Fi"></canvas>
@@ -244,6 +252,14 @@
         </div>
       </div>
       <div class="settingRow">
+        <span>Time of Day</span>
+        <div style="display:flex;gap:6px">
+          <button type="button" class="qopt sopt" data-sky="cycle">🌅 Cycle</button>
+          <button type="button" class="qopt sopt" data-sky="day">☀️ Day</button>
+          <button type="button" class="qopt sopt" data-sky="night">🌙 Night</button>
+        </div>
+      </div>
+      <div class="settingRow">
         <label for="sensSlider">Mouse Sensitivity</label>
         <input id="sensSlider" type="range" min="0.3" max="2.5" step="0.1" value="1.0">
       </div>
@@ -267,6 +283,6 @@
 
   <canvas id="minimap" width="210" height="140"></canvas>
   <div id="perfStats"></div>
-  <script type="module" src="/static/js/main.js?v=16"></script>
+  <script type="module" src="/static/js/main.js?v=17"></script>
 </body>
 </html>

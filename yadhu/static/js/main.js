@@ -26,7 +26,7 @@ import {
   updateAudio,
 } from "./audio.js";
 import { meshes, updatePlayers } from "./characters.js";
-import { getSavedSettings, saveQuality, saveSettings } from "./config.js";
+import { getSavedSettings, saveQuality, saveSettings, saveSkyMode } from "./config.js";
 import {
   beginIntroCamera,
   endIntroCamera,
@@ -70,11 +70,13 @@ import {
   getLoadedMap,
   getQuality,
   getRenderStats,
+  getSkyMode,
   getSleighPosition,
   loadMapData,
   renderScene,
   renderer,
   scene,
+  setSkyMode,
   triggerScreenShake,
   triggerShockwaveRing,
   triggerSnowPuff,
@@ -102,10 +104,16 @@ initUI({
   initialRoom: getSessionState().room,
   inviteRoom: getSessionState().inviteRoom,
   initialQuality: getQuality(),
+  initialSkyMode: getSkyMode(),
   initialSettings,
   onQualityChange: (q) => {
     const applied = applyQuality(q);
     saveQuality(applied);
+    return applied;
+  },
+  onSkyModeChange: (m) => {
+    const applied = setSkyMode(m);
+    saveSkyMode(applied);
     return applied;
   },
   onSettingsChange: (s) => {

@@ -36,7 +36,8 @@ const sensSlider = document.getElementById("sensSlider");
 const invertChk = document.getElementById("invertChk");
 const volSlider = document.getElementById("volSlider");
 const muteChk = document.getElementById("muteChk");
-const qualityOpts = Array.from(document.querySelectorAll(".qopt"));
+const qualityOpts = Array.from(document.querySelectorAll(".qopt[data-q]"));
+const skyOpts = Array.from(document.querySelectorAll(".sopt[data-sky]"));
 const modeBtns = Array.from(document.querySelectorAll(".modeBtn"));
 const perfStatsEl = document.getElementById("perfStats");
 const minimap = document.getElementById("minimap");
@@ -306,6 +307,12 @@ export function syncQualityUI(q) {
   }
 }
 
+export function syncSkyUI(mode) {
+  for (const btn of skyOpts) {
+    btn.classList.toggle("active", btn.dataset.sky === mode);
+  }
+}
+
 function copyTextWithFeedback(text, btn, origLabel) {
   const done = () => {
     btn.textContent = "Copied!";
@@ -352,8 +359,10 @@ export function initUI({
   initialRoom,
   inviteRoom,
   initialQuality,
+  initialSkyMode,
   initialSettings,
   onQualityChange,
+  onSkyModeChange,
   onSettingsChange,
   onEnter,
   onStart,
@@ -366,6 +375,7 @@ export function initUI({
     homeMsg.textContent = `Invite link ready for room ${inviteRoom} — enter your name & click Join!`;
   }
   syncQualityUI(initialQuality);
+  syncSkyUI(initialSkyMode);
 
   fetch("/api/info")
     .then((r) => (r.ok ? r.json() : null))
@@ -406,6 +416,12 @@ export function initUI({
     btn.onclick = () => {
       const applied = onQualityChange(btn.dataset.q);
       syncQualityUI(applied);
+    };
+  }
+  for (const btn of skyOpts) {
+    btn.onclick = () => {
+      const applied = onSkyModeChange(btn.dataset.sky);
+      syncSkyUI(applied);
     };
   }
 

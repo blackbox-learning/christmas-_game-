@@ -54,6 +54,18 @@ export const QUALITY_PRESETS = {
 
 const QUALITY_KEY = "giftchase_quality";
 const SETTINGS_KEY = "giftchase_settings";
+const SKY_MODE_KEY = "giftchase_skymode";
+
+export function getSavedSkyMode() {
+  const m = localStorage.getItem(SKY_MODE_KEY);
+  return m === "day" || m === "night" || m === "cycle" ? m : "cycle";
+}
+
+export function saveSkyMode(mode) {
+  if (mode === "day" || mode === "night" || mode === "cycle") {
+    localStorage.setItem(SKY_MODE_KEY, mode);
+  }
+}
 
 export function getSavedQuality() {
   const q = localStorage.getItem(QUALITY_KEY);

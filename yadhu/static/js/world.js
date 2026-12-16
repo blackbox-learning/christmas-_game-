@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CAMERA_DIST, QUALITY_PRESETS, SCALE, getSavedQuality } from "./config.js";
+import { CAMERA_DIST, QUALITY_PRESETS, SCALE, getSavedQuality, getSavedSkyMode } from "./config.js";
 import { createGablePrism, createGableRoofSlabs, mergeGeometries, placeGeo, tintGeometry } from "./geometry.js";
 import { createKrampus } from "./krampus.js";
 import { createSantaSleigh } from "./sleigh.js";
@@ -70,6 +70,54 @@ const skyMat = new THREE.ShaderMaterial({
 });
 const skyDome = new THREE.Mesh(new THREE.SphereGeometry(1600, 24, 16), skyMat);
 scene.add(skyDome);
+
+// Celestial Sun & Moon for Day / Night / Alto's Odyssey Cycle
+function makeCelestialGlow(innerHex, outerHex) {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext("2d");
+  const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  g.addColorStop(0, innerHex);
+  g.addColorStop(0.38, outerHex);
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+
+const sunGroup = new THREE.Group();
+const sunDiscMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4, fog: false });
+const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(34, 16, 12), sunDiscMat);
+const sunHaloMat = new THREE.SpriteMaterial({
+  map: makeCelestialGlow("rgba(255,244,195,0.95)", "rgba(255,168,80,0.38)"),
+  transparent: true,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  fog: false,
+});
+const sunHalo = new THREE.Sprite(sunHaloMat);
+sunHalo.scale.set(210, 210, 1);
+sunGroup.add(sunDisc, sunHalo);
+scene.add(sunGroup);
+
+const moonGroup = new THREE.Group();
+const moonDisc = new THREE.Mesh(
+  new THREE.SphereGeometry(24, 16, 12),
+  new THREE.MeshBasicMaterial({ color: 0xe6f0ff, fog: false })
+);
+const moonHalo = new THREE.Sprite(
+  new THREE.SpriteMaterial({
+    map: makeCelestialGlow("rgba(220,236,255,0.8)", "rgba(120,165,235,0.22)"),
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+  })
+);
+moonHalo.scale.set(145, 145, 1);
+moonGroup.add(moonDisc, moonHalo);
+scene.add(moonGroup);
 
 addEventListener("resize", () => {
   renderer.setSize(innerWidth, innerHeight);
@@ -1164,7 +1212,7 @@ function buildFestiveAttractions(map) {
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     fog: false,
-    uniforms: { uTime: { value: 0 } },
+    uniforms: { uTime: { value: 0 }, uOpacity: { value: 1.0 } },
     vertexShader: `
       varying vec2 vUv;
       void main() {
@@ -1177,6 +1225,7 @@ function buildFestiveAttractions(map) {
     `,
     fragmentShader: `
       uniform float uTime;
+      uniform float uOpacity;
       varying vec2 vUv;
       void main() {
         float w1 = sin(vUv.x * 24.0 + uTime * 0.55) * 0.5 + 0.5;
@@ -1184,7 +1233,7 @@ function buildFestiveAttractions(map) {
         float vert = smoothstep(0.0, 0.25, vUv.y) * pow(1.0 - vUv.y, 1.45);
         float edge = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x);
         vec3 col = mix(vec3(0.14, 0.95, 0.62), vec3(0.45, 0.42, 0.98), w2 * 0.75 + vUv.y * 0.35);
-        gl_FragColor = vec4(col, vert * edge * (0.20 + 0.28 * w1));
+        gl_FragColor = vec4(col, vert * edge * (0.20 + 0.28 * w1) * uOpacity);
       }
     `,
   });
@@ -1984,37 +2033,187 @@ const BLACKOUT_FOG_COLOR = new THREE.Color(0x090e16);
 const BASE_MOON_COLOR = new THREE.Color(0x9cb9e6);
 const BLOOD_MOON_COLOR = new THREE.Color(0xff5e5e);
 
+// Alto's Odyssey smooth Dawn -> Noon -> Sunset -> Midnight stops
+const SKY_STOPS = [
+  {
+    t: 0.0,
+    top: new THREE.Color(0x1f335c),
+    mid: new THREE.Color(0x9c6694),
+    horizon: new THREE.Color(0xf5a173),
+    light: new THREE.Color(0xffbe88),
+    lightInt: 0.95,
+    hemiSky: new THREE.Color(0xa6bce0),
+    hemiGnd: new THREE.Color(0x42384c),
+    hemiInt: 0.78,
+    fogScale: 0.80,
+    sunCol: new THREE.Color(0xffb46b),
+  },
+  {
+    t: 0.25,
+    top: new THREE.Color(0x1c66b8),
+    mid: new THREE.Color(0x69ace8),
+    horizon: new THREE.Color(0xd2ebfc),
+    light: new THREE.Color(0xfff6e5),
+    lightInt: 1.35,
+    hemiSky: new THREE.Color(0xc4e4ff),
+    hemiGnd: new THREE.Color(0x60768c),
+    hemiInt: 1.05,
+    fogScale: 0.52,
+    sunCol: new THREE.Color(0xfff5d4),
+  },
+  {
+    t: 0.50,
+    top: new THREE.Color(0x181a44),
+    mid: new THREE.Color(0xa23f6f),
+    horizon: new THREE.Color(0xff7d4d),
+    light: new THREE.Color(0xff8e52),
+    lightInt: 0.92,
+    hemiSky: new THREE.Color(0xad6e86),
+    hemiGnd: new THREE.Color(0x2f2134),
+    hemiInt: 0.72,
+    fogScale: 0.85,
+    sunCol: new THREE.Color(0xff7a42),
+  },
+  {
+    t: 0.75,
+    top: new THREE.Color(0x040812),
+    mid: new THREE.Color(0x0e1a2b),
+    horizon: new THREE.Color(FOG_COLOR),
+    light: new THREE.Color(0x9cb9e6),
+    lightInt: 0.80,
+    hemiSky: new THREE.Color(0x5b7ea8),
+    hemiGnd: new THREE.Color(0x121923),
+    hemiInt: 0.56,
+    fogScale: 1.0,
+    sunCol: new THREE.Color(0xff9a5a),
+  },
+];
+
+let currentSkyMode = getSavedSkyMode();
+const CYCLE_DURATION_S = 140; // Serene ~2m20s Dawn -> Noon -> Sunset -> Midnight cycle
+let cycleClock = CYCLE_DURATION_S * 0.12; // Start near golden morning light
+const tmpSkyHorizon = new THREE.Color();
+const tmpSkyLight = new THREE.Color();
+const tmpHemiSky = new THREE.Color();
+const tmpHemiGnd = new THREE.Color();
+
+export function setSkyMode(mode) {
+  if (mode === "day" || mode === "night" || mode === "cycle") {
+    currentSkyMode = mode;
+  }
+  return currentSkyMode;
+}
+
+export function getSkyMode() {
+  return currentSkyMode;
+}
+
 export function updateEnvironment(dt, mine, yaw = 0, nightEvent = "") {
   skyDome.position.set(camera.position.x, 0, camera.position.z);
   if (starSystem) starSystem.position.set(camera.position.x, 0, camera.position.z);
+  if (skyAuroraMesh) {
+    skyAuroraMesh.position.set(camera.position.x, 195, camera.position.z - 420);
+  }
   if (skyAuroraMat) skyAuroraMat.uniforms.uTime.value = performance.now() / 1000;
   if (toyWheelGroup) toyWheelGroup.rotation.z += dt * 0.45;
   for (let i = 0; i < giantTreeStars.length; i++) {
     giantTreeStars[i].rotation.y += dt * 1.4;
   }
 
-  // Dynamic Night Events atmosphere
+  // Day / Night / Alto-style Cycle progression
+  if (currentSkyMode === "cycle") {
+    cycleClock = (cycleClock + dt) % CYCLE_DURATION_S;
+  }
+  const phase01 =
+    currentSkyMode === "night"
+      ? 0.75
+      : currentSkyMode === "day"
+      ? 0.25
+      : cycleClock / CYCLE_DURATION_S;
+  const theta = phase01 * Math.PI * 2;
+
+  const orbitR = 860;
+  const sunOffX = Math.cos(theta) * orbitR;
+  const sunOffY = Math.sin(theta) * orbitR;
+  const sunOffZ = -240;
+  const moonOffX = -sunOffX;
+  const moonOffY = -sunOffY;
+  const moonOffZ = 200;
+
+  sunGroup.position.set(camera.position.x + sunOffX, sunOffY, camera.position.z + sunOffZ);
+  sunGroup.visible = sunOffY > -90;
+  moonGroup.position.set(camera.position.x + moonOffX, moonOffY, camera.position.z + moonOffZ);
+  moonGroup.visible = moonOffY > -90;
+
+  // Interpolate between cyclic sky keyframes
+  const seg = Math.floor(phase01 * 4) % 4;
+  const stopA = SKY_STOPS[seg];
+  const stopB = SKY_STOPS[(seg + 1) % 4];
+  const rawU = (phase01 * 4) - Math.floor(phase01 * 4);
+  const u = rawU * rawU * (3 - 2 * rawU);
+
+  skyMat.uniforms.uTop.value.copy(stopA.top).lerp(stopB.top, u);
+  skyMat.uniforms.uMid.value.copy(stopA.mid).lerp(stopB.mid, u);
+  tmpSkyHorizon.copy(stopA.horizon).lerp(stopB.horizon, u);
+  tmpSkyLight.copy(stopA.light).lerp(stopB.light, u);
+  tmpHemiSky.copy(stopA.hemiSky).lerp(stopB.hemiSky, u);
+  tmpHemiGnd.copy(stopA.hemiGnd).lerp(stopB.hemiGnd, u);
+  sunDiscMat.color.copy(stopA.sunCol).lerp(stopB.sunCol, u);
+  sunHaloMat.color.copy(sunDiscMat.color);
+
+  const baseLightInt = stopA.lightInt + (stopB.lightInt - stopA.lightInt) * u;
+  const baseHemiInt = stopA.hemiInt + (stopB.hemiInt - stopA.hemiInt) * u;
+  const baseFogScale = stopA.fogScale + (stopB.fogScale - stopA.fogScale) * u;
+  const nightAmount = Math.max(0, Math.min(1, -Math.sin(theta) * 1.45 + 0.25));
+
+  // Dynamic Night Events layer seamlessly over the current sky time
   const preset = QUALITY_PRESETS[currentQuality];
   const isBlizzard = nightEvent === "blizzard";
   const isBlood = nightEvent === "blood_moon";
   const isBlackout = nightEvent === "blackout";
 
-  const targetFogCol = isBlood ? BLOOD_FOG_COLOR : isBlackout ? BLACKOUT_FOG_COLOR : BASE_FOG_COLOR;
-  scene.fog.color.lerp(targetFogCol, Math.min(1, dt * 2.5));
+  const targetFogCol = isBlood ? BLOOD_FOG_COLOR : isBlackout ? BLACKOUT_FOG_COLOR : tmpSkyHorizon;
+  scene.fog.color.lerp(targetFogCol, Math.min(1, dt * 3.0));
   scene.background.copy(scene.fog.color);
   skyMat.uniforms.uHorizon.value.copy(scene.fog.color);
 
-  const targetFogDensity = preset.fogDensity * (isBlizzard ? 1.85 : isBlackout ? 1.3 : 1.0);
+  const targetFogDensity = preset.fogDensity * baseFogScale * (isBlizzard ? 1.85 : isBlackout ? 1.3 : 1.0);
   scene.fog.density += (targetFogDensity - scene.fog.density) * Math.min(1, dt * 2.5);
 
-  moonLight.color.lerp(isBlood ? BLOOD_MOON_COLOR : BASE_MOON_COLOR, Math.min(1, dt * 2.5));
-  const targetHemi = isBlackout ? 0.20 : 0.56;
-  const targetMoon = isBlackout ? 0.25 : isBlood ? 0.95 : 0.80;
-  hemiLight.intensity += (targetHemi - hemiLight.intensity) * Math.min(1, dt * 3);
-  moonLight.intensity += (targetMoon - moonLight.intensity) * Math.min(1, dt * 3);
+  hemiLight.color.lerp(tmpHemiSky, Math.min(1, dt * 3.0));
+  hemiLight.groundColor.lerp(tmpHemiGnd, Math.min(1, dt * 3.0));
+  moonLight.color.lerp(isBlood ? BLOOD_MOON_COLOR : tmpSkyLight, Math.min(1, dt * 3.0));
 
-  if (villageWindowMesh) villageWindowMesh.visible = !isBlackout;
-  if (villageLampBulbs) villageLampBulbs.visible = !isBlackout;
+  const targetHemi = isBlackout ? 0.20 : baseHemiInt;
+  const targetDir = isBlackout ? 0.25 : isBlood ? Math.max(0.95, baseLightInt) : baseLightInt;
+  hemiLight.intensity += (targetHemi - hemiLight.intensity) * Math.min(1, dt * 3);
+  moonLight.intensity += (targetDir - moonLight.intensity) * Math.min(1, dt * 3);
+
+  const starAlpha = isBlackout ? 0.45 : isBlizzard ? nightAmount * 0.25 : nightAmount;
+  if (starSystem) {
+    starSystem.visible = starAlpha > 0.03;
+    starSystem.material.opacity = starAlpha * 0.9;
+  }
+  if (skyAuroraMesh && skyAuroraMat) {
+    skyAuroraMesh.visible = starAlpha > 0.04;
+    skyAuroraMat.uniforms.uOpacity.value = starAlpha;
+  }
+
+  const lightsOn = (nightAmount > 0.35 || isBlackout) && !isBlackout;
+  if (villageWindowMesh) villageWindowMesh.visible = lightsOn;
+  if (villageLampBulbs) villageLampBulbs.visible = lightsOn;
+
+  const focusPos = mine ? mine.group.position : camera.position;
+  // Aim directional light smoothly along active Sun or Moon vector
+  const dirVec = sunOffY >= 35 ? [sunOffX, Math.max(120, sunOffY), sunOffZ] : [moonOffX, Math.max(120, moonOffY), moonOffZ];
+  const dLen = Math.hypot(dirVec[0], dirVec[1], dirVec[2]) || 1;
+  moonLight.position.set(
+    focusPos.x + (dirVec[0] / dLen) * 160,
+    (dirVec[1] / dLen) * 160,
+    focusPos.z + (dirVec[2] / dLen) * 160
+  );
+  moonLight.target.position.set(focusPos.x, 0, focusPos.z);
+  moonLight.target.updateMatrixWorld();
 
   if (millSailsGroup) {
     millSailsGroup.rotation.z += dt * (isBlizzard ? 0.95 : 0.35);
@@ -2053,10 +2252,8 @@ export function updateEnvironment(dt, mine, yaw = 0, nightEvent = "") {
     snowSystem.geometry.attributes.position.needsUpdate = true;
   }
 
-  const focusPos = mine ? mine.group.position : camera.position;
-
-  // Player lantern/flashlight piercing the midnight fog
-  if (mine && QUALITY_PRESETS[currentQuality].flashlight) {
+  // Player lantern/flashlight during dusk, night, or blackout
+  if (mine && QUALITY_PRESETS[currentQuality].flashlight && (nightAmount > 0.30 || isBlackout)) {
     flashlight.visible = true;
     flashlight.position.set(focusPos.x, 2.4, focusPos.z);
     flashlight.target.position.set(
@@ -2067,13 +2264,6 @@ export function updateEnvironment(dt, mine, yaw = 0, nightEvent = "") {
     flashlight.target.updateMatrixWorld();
   } else {
     flashlight.visible = false;
-  }
-
-  // Keep High-quality directional shadow frustum centered near player
-  if (QUALITY_PRESETS[currentQuality].shadows) {
-    moonLight.position.set(focusPos.x + 80, 120, focusPos.z + 55);
-    moonLight.target.position.set(focusPos.x, 0, focusPos.z);
-    moonLight.target.updateMatrixWorld();
   }
 
   // Attach pooled warm point lights to nearest bonfires/lamps
