@@ -411,6 +411,25 @@ export function playKartRam() {
   playTone(365, 0.16, 0.18, "square", 0.07);
 }
 
+export function playBumperCrash() {
+  if (!ctx || !mainBus || ctx.state !== "running") return;
+  playTone(170, 0.11, 0.20, "triangle", 0, 85);
+  playTone(430, 0.09, 0.12, "square", 0.02, 260);
+}
+
+export function playBombLaunch() {
+  playTone(260, 0.16, 0.16, "sawtooth", 0, 110);
+}
+
+export function playRocketLaunch() {
+  playTone(340, 0.20, 0.18, "sawtooth", 0, 860);
+}
+
+export function playCratePickup() {
+  if (!ctx || !mainBus || ctx.state !== "running") return;
+  [587.33, 739.99, 880, 1174.66].forEach((f, idx) => playTone(f, 0.22, 0.16, "triangle", idx * 0.045));
+}
+
 function playFootstep(onIce) {
   if (!ctx || !mainBus || ctx.state !== "running") return;
   ensureNoiseBuffer();

@@ -58,6 +58,7 @@ const GEO = {
   kartWheel: new THREE.CylinderGeometry(0.36, 0.36, 0.24, 10),
   kartLamp: new THREE.SphereGeometry(0.11, 6, 6),
   kartGun: new THREE.CylinderGeometry(0.08, 0.11, 0.95, 8),
+  kartBumperRing: new THREE.TorusGeometry(1.38, 0.17, 7, 18),
   kartRackGift: new THREE.BoxGeometry(0.46, 0.42, 0.46),
   hpBarBg: new THREE.PlaneGeometry(1.85, 0.20),
   hpBarFill: new THREE.PlaneGeometry(1.75, 0.13),
@@ -384,7 +385,13 @@ function makePlayer(name, color, scene) {
     return gBox;
   });
 
-  kart.add(hull, hood, frontBumper, rearBumper, spoiler, strutL, strutR, lampL, lampR, gunL, gunR);
+  // Wraparound Bumper Car guard ring
+  const bumperRing = new THREE.Mesh(GEO.kartBumperRing, accentMat);
+  bumperRing.rotation.x = Math.PI / 2;
+  bumperRing.scale.set(0.86, 1.18, 1);
+  bumperRing.position.set(0, 0.34, 0.05);
+
+  kart.add(hull, hood, frontBumper, rearBumper, bumperRing, spoiler, strutL, strutR, lampL, lampR, gunL, gunR);
   kart.visible = false;
   rig.add(kart);
 

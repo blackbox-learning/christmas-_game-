@@ -188,6 +188,14 @@ export function updateMinimap(map, gs, me, yaw, lastPulseMs) {
         mmCtx.strokeRect(gx * sx - 2.5, gy * sy - 2.5, 5, 5);
       }
     }
+    if (ph === "playing" && gs.wc) {
+      mmCtx.fillStyle = "#b975ff";
+      for (const [cx, cy] of gs.wc) {
+        mmCtx.beginPath();
+        mmCtx.arc(cx * sx, cy * sy, 3.0, 0, Math.PI * 2);
+        mmCtx.fill();
+      }
+    }
     if (ph === "playing") {
       const myRow = gs.p.find((r) => r[0] === me);
       const myTeam = myRow ? myRow[6] : 0;
@@ -380,7 +388,7 @@ export function initUI({
   };
 
   let settings = { ...initialSettings };
-  let selectedMode = localStorage.getItem("giftchase_mode") || "krampus";
+  let selectedMode = localStorage.getItem("giftchase_mode") || "team";
   for (const btn of modeBtns) {
     btn.classList.toggle("active", btn.dataset.mode === selectedMode);
     btn.onclick = () => {
@@ -528,7 +536,7 @@ function renderFeed() {
       const cls =
         it.kind.startsWith("krampus") || it.kind === "ko" || it.kind === "bomb_boom"
           ? " danger"
-          : it.kind === "boost" || it.kind === "extract"
+          : it.kind === "boost" || it.kind === "extract" || it.kind === "crate"
           ? " boost"
           : "";
       return `<div class="feedLine${cls}">${it.text}</div>`;
@@ -608,7 +616,15 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
         const top = scoreList[0];
         const tie = scoreList[1] && top && scoreList[1][1] === top[1];
         roundTitle.textContent = "Final Results";
-        roundMsg.textContent = !top ? "Game Over" : tie ? "It's a tie!" : `🏆 ${top[0]} wins the night!`;
+        if (mode === "team" && gs.ts) {
+          const [t1, t2] = gs.ts;
+          roundMsg.textContent =
+            t1 > t2 ? `🏆 🔴 RED ELVES WIN THE MATCH! (${t1} - ${t2})`
+            : t2 > t1 ? `🏆 🟢 GREEN GRINCHES WIN THE MATCH! (${t2} - ${t1})`
+            : `🤝 TIED TEAM MATCH! (${t1} - ${t2})`;
+        } else {
+          roundMsg.textContent = !top ? "Game Over" : tie ? "It's a tie!" : `🏆 ${top[0]} wins the night!`;
+        }
         roundCountdown.textContent = isHost ? "Click Play Again or press Enter." : "Waiting for the host...";
         roundAgainBtn.style.display = isHost ? "inline-block" : "none";
       }
@@ -632,8 +648,19 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
       const [, stamina, , nearFire, boosted, stunned, dashCd, throwCd, chilled, dashing, portalCd, slipping] = meMeta;
       const carry = meMeta[12] || 0;
       const hp = meMeta[13] !== undefined ? meMeta[13] : 100;
+      const wId = meMeta[14] || 0;
+      const wAmmo = meMeta[15] || 0;
       const isTeam = mode === "team";
       const cantAct = !isTeam && holderId === me;
+
+      const weaponNames = [
+        "🔫 Blaster (∞)",
+        `💣 Bomb (x${wAmmo})`,
+        `💥 3-Way Gun (x${wAmmo})`,
+        `🚀 Rocket (x${wAmmo})`,
+        `🪤 Mine (x${wAmmo})`,
+      ];
+      const activeWeaponTxt = weaponNames[wId] || weaponNames[0];
 
       staminaWrap.style.display = "flex";
       staminaFill.style.width = `${Math.max(0, Math.min(100, isTeam ? hp : stamina))}%`;
@@ -648,19 +675,17 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
         : boosted
         ? "linear-gradient(90deg, #4ef5c8, #ffe066)"
         : "linear-gradient(90deg, #3ac7f2, #7ef9c8)";
-      const dashLabel = isTeam ? "Ram" : "Dash";
+      const dashLabel = isTeam ? "Bumper Ram" : "Dash";
       const dashText = cantAct ? "Dash: --" : dashCd > 0 ? `${dashLabel}: ${dashCd}s` : `Space: ${dashLabel}`;
       const throwText = isTeam
-        ? throwCd > 0
-          ? "Blaster: Cooling"
-          : "Click/F: Blaster Ready"
+        ? `${activeWeaponTxt}${throwCd > 0 ? " · Cooling" : ""}`
         : cantAct
         ? "Snowball: --"
         : throwCd > 0
         ? `Snowball: ${throwCd}s`
         : "Click/F: Snowball";
       staminaLabel.textContent = isTeam
-        ? `❤️ HP ${hp}/100 · 🎁 ${carry}/3 · ⚡ ${stamina}% · ${dashText} · ${throwText}`
+        ? `❤️ HP ${hp}/100 · 🎁 ${carry}/3 · ${throwText} · ${dashText}`
         : cantAct
         ? "Carrying Cursed Gift (No Sprint/Dash)"
         : `Stamina ${stamina}% · ${dashText} · ${throwText}`;
@@ -732,11 +757,18 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
       giftLine = "Search inside the aurora zone!";
     }
     const shrineNote = ph === "playing" && gs.sh && !gs.sh[2] ? `  ·  Shrine in ${gs.sh[4]}s` : "";
-    const teamBanner = mode === "team" && gs.ts ? `🔴 Elves ${gs.ts[0]}  vs  🟢 Grinches ${gs.ts[1]}  ·  ` : "";
+    const teamBanner =
+      mode === "team" && gs.rts
+        ? `🔴 Elves ${gs.rts[0]}/${gs.rts[2]}  vs  🟢 Grinches ${gs.rts[1]}/${gs.rts[2]}  ·  No Time Limit!`
+        : mode === "team" && gs.ts
+        ? `🔴 Elves ${gs.ts[0]}  vs  🟢 Grinches ${gs.ts[1]}  ·  `
+        : "";
 
     hud.textContent =
       ph === "playing"
-        ? `${teamBanner}Round ${round}/${total}  ·  ${mmss(left)}${shrineNote}\n${giftLine}`
+        ? mode === "team"
+          ? `${teamBanner} (Round ${round}/${total})\n${giftLine}`
+          : `${teamBanner}Round ${round}/${total}  ·  ${mmss(left)}${shrineNote}\n${giftLine}`
         : ph === "intro"
         ? `Round ${round}/${total}  ·  Look up at Santa!`
         : "";

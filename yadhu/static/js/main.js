@@ -3,7 +3,10 @@ import {
   playBlasterShot,
   playBoing,
   playBoltHit,
+  playBombLaunch,
   playBoost,
+  playBumperCrash,
+  playCratePickup,
   playDash,
   playExplosion,
   playJingleBells,
@@ -11,6 +14,7 @@ import {
   playKrampusRoar,
   playNightEvent,
   playPickup,
+  playRocketLaunch,
   playSnowballHit,
   playSnowballThrow,
   playSteal,
@@ -156,8 +160,14 @@ initInput({
     const meMeta = gs && gs.me ? gs.me : null;
     const isTeam = gs && gs.m === "team";
     if (meMeta && (isTeam || gs.g[2] !== getSessionState().me) && meMeta[7] <= 0) {
-      if (isTeam) playBlasterShot();
-      else playSnowballThrow();
+      if (isTeam) {
+        const wId = meMeta[14] || 0;
+        if (wId === 1) playBombLaunch();
+        else if (wId === 3) playRocketLaunch();
+        else playBlasterShot();
+      } else {
+        playSnowballThrow();
+      }
     }
     sendThrow(tx, tz);
   },
@@ -254,6 +264,14 @@ function frame(now) {
         triggerSnowPuff(ex, ey, 0xffe066);
         triggerScreenShake(0.75, 0.35);
         triggerFlash("#ffe066", 0.28);
+      } else if (kind === "bumper") {
+        playBumperCrash();
+        triggerSnowPuff(ex, ey, 0xffffff);
+        triggerScreenShake(0.40, 0.20);
+      } else if (kind === "crate") {
+        playCratePickup();
+        triggerSnowPuff(ex, ey, 0xb975ff);
+        triggerFlash("#b975ff", 0.25);
       } else if (kind === "frosty_boing") {
         playBoing();
         triggerSnowPuff(ex, ey, 0x52d8ff);

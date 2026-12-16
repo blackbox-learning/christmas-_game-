@@ -840,14 +840,18 @@ for (let i = 0; i < 4; i++) {
 shrineGroup.visible = false;
 scene.add(shrineGroup);
 
-// Pools for flying snowballs/blaster bolts, bonus presents, team gifts & team bases
+// Pools for flying snowballs/blaster bolts/bombs/rockets/mines, bonus presents, weapon crates, team gifts & bases
 const snowballPool = [];
 const bonusGiftPool = [];
 const teamGiftPool = [];
+const weaponCratePool = [];
 const teamBaseGroups = [];
 let sbWhiteMat = null;
 let sbRedMat = null;
 let sbGreenMat = null;
+let sbBombMat = null;
+let sbRocketMat = null;
+let sbMineMat = null;
 
 function makeBaseZone(colorHex, glowHex) {
   const g = new THREE.Group();
@@ -910,11 +914,28 @@ function ensureDynamicPools() {
   sbWhiteMat = new THREE.MeshBasicMaterial({ color: 0xdff4ff, fog: false });
   sbRedMat = new THREE.MeshBasicMaterial({ color: 0xff5a42, fog: false });
   sbGreenMat = new THREE.MeshBasicMaterial({ color: 0x45ff82, fog: false });
-  for (let i = 0; i < 45; i++) {
+  sbBombMat = new THREE.MeshBasicMaterial({ color: 0xff7b1c, fog: false });
+  sbRocketMat = new THREE.MeshBasicMaterial({ color: 0x38e8ff, fog: false });
+  sbMineMat = new THREE.MeshBasicMaterial({ color: 0xff2a55, fog: false });
+  for (let i = 0; i < 60; i++) {
     const m = new THREE.Mesh(sbGeo, sbWhiteMat);
     m.visible = false;
     scene.add(m);
     snowballPool.push(m);
+  }
+  const wcBoxGeo = new THREE.BoxGeometry(1.5, 1.5, 1.5);
+  const wcRingGeo = new THREE.TorusGeometry(1.25, 0.14, 6, 16);
+  const wcBoxMat = new THREE.MeshLambertMaterial({ color: 0x9b4dff, emissive: 0x4a1299 });
+  const wcRingMat = new THREE.MeshBasicMaterial({ color: 0xffe066 });
+  for (let i = 0; i < 12; i++) {
+    const g = new THREE.Group();
+    const c = new THREE.Mesh(wcBoxGeo, wcBoxMat);
+    const r = new THREE.Mesh(wcRingGeo, wcRingMat);
+    r.rotation.x = Math.PI / 2;
+    g.add(c, r);
+    g.visible = false;
+    scene.add(g);
+    weaponCratePool.push(g);
   }
   const bgBoxMat = new THREE.MeshLambertMaterial({ color: 0x2ad67a, emissive: 0x0b5e32 });
   const bgRibMat = new THREE.MeshLambertMaterial({ color: 0xffd24d, emissive: 0x664400 });
@@ -1360,18 +1381,48 @@ export function updateGift(gs, meshes, timeSec, dt = 0.016) {
     }
   }
 
-  // Update flying snowballs / Team Blaster Bolts
+  // Update flying snowballs / Blaster Bolts / Bombs / Rockets / Landmines
   const sbs = isPlaying && gs.sb ? gs.sb : [];
   for (let i = 0; i < snowballPool.length; i++) {
     const m = snowballPool[i];
     if (i < sbs.length) {
       const team = sbs[i][3] || 0;
+      const kind = sbs[i][4] || 0; // 0=bolt, 1=bomb, 2=rocket, 3=mine
       m.visible = true;
-      m.material = team === 1 ? sbRedMat : team === 2 ? sbGreenMat : sbWhiteMat;
-      m.scale.setScalar(team ? 1.35 : 1.0);
-      m.position.set(sbs[i][1] * SCALE, 1.25, sbs[i][2] * SCALE);
+      if (kind === 1) {
+        m.material = sbBombMat;
+        const pulse = 2.3 + Math.sin(timeSec * 18 + i) * 0.4;
+        m.scale.setScalar(pulse);
+        m.position.set(sbs[i][1] * SCALE, 1.35 + Math.abs(Math.sin(timeSec * 10 + i)) * 0.65, sbs[i][2] * SCALE);
+      } else if (kind === 2) {
+        m.material = sbRocketMat;
+        m.scale.setScalar(2.0);
+        m.position.set(sbs[i][1] * SCALE, 1.45, sbs[i][2] * SCALE);
+      } else if (kind === 3) {
+        m.material = Math.floor(timeSec * 6 + i) % 2 === 0 ? sbMineMat : sbBombMat;
+        m.scale.set(2.2, 0.75, 2.2);
+        m.position.set(sbs[i][1] * SCALE, 0.35, sbs[i][2] * SCALE);
+      } else {
+        m.material = team === 1 ? sbRedMat : team === 2 ? sbGreenMat : sbWhiteMat;
+        m.scale.setScalar(team ? 1.35 : 1.0);
+        m.position.set(sbs[i][1] * SCALE, 1.25, sbs[i][2] * SCALE);
+      }
     } else {
       m.visible = false;
+    }
+  }
+
+  // Update Mystery Weapon Crates
+  const wcs = isPlaying && gs.m === "team" && gs.wc ? gs.wc : [];
+  for (let i = 0; i < weaponCratePool.length; i++) {
+    const g = weaponCratePool[i];
+    if (i < wcs.length) {
+      g.visible = true;
+      g.position.set(wcs[i][0] * SCALE, 1.25 + Math.sin(timeSec * 3.5 + i) * 0.3, wcs[i][1] * SCALE);
+      g.rotation.y = timeSec * 2.2 + i;
+      g.rotation.x = Math.sin(timeSec * 2 + i) * 0.25;
+    } else {
+      g.visible = false;
     }
   }
 
