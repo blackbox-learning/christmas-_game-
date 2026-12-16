@@ -9,12 +9,16 @@ import {
   playCratePickup,
   playDash,
   playExplosion,
+  playFreezeRay,
   playJingleBells,
   playKartRam,
   playKrampusRoar,
+  playMinigunShot,
   playNightEvent,
   playPickup,
   playRocketLaunch,
+  playShieldOn,
+  playShockwave,
   playSnowballHit,
   playSnowballThrow,
   playSteal,
@@ -72,6 +76,7 @@ import {
   renderer,
   scene,
   triggerScreenShake,
+  triggerShockwaveRing,
   triggerSnowPuff,
   updateCamera,
   updateEnvironment,
@@ -164,6 +169,10 @@ initInput({
         const wId = meMeta[14] || 0;
         if (wId === 1) playBombLaunch();
         else if (wId === 3) playRocketLaunch();
+        else if (wId === 5) playMinigunShot();
+        else if (wId === 6) playFreezeRay();
+        else if (wId === 7) playShockwave();
+        else if (wId === 8) playShieldOn();
         else playBlasterShot();
       } else {
         playSnowballThrow();
@@ -272,6 +281,18 @@ function frame(now) {
         playCratePickup();
         triggerSnowPuff(ex, ey, 0xb975ff);
         triggerFlash("#b975ff", 0.25);
+      } else if (kind === "freeze_hit") {
+        playFreezeRay();
+        triggerSnowPuff(ex, ey, 0x99f2ff);
+        triggerFlash("#99f2ff", 0.25);
+      } else if (kind === "shockwave") {
+        playShockwave();
+        triggerShockwaveRing(ex, ey);
+        triggerScreenShake(0.95, 0.35);
+        triggerFlash("#52f2ff", 0.30);
+      } else if (kind === "shield") {
+        playShieldOn();
+        triggerSnowPuff(ex, ey, 0x45f5ff);
       } else if (kind === "frosty_boing") {
         playBoing();
         triggerSnowPuff(ex, ey, 0x52d8ff);

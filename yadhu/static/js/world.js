@@ -854,6 +854,10 @@ let sbGreenMat = null;
 let sbBombMat = null;
 let sbRocketMat = null;
 let sbMineMat = null;
+let sbMinigunMat = null;
+let sbFreezeMat = null;
+let shockwaveRing = null;
+let shockwaveAge = 99;
 
 function makeBaseZone(colorHex, glowHex) {
   const g = new THREE.Group();
@@ -919,6 +923,23 @@ function ensureDynamicPools() {
   sbBombMat = new THREE.MeshBasicMaterial({ color: 0xff7b1c, fog: false });
   sbRocketMat = new THREE.MeshBasicMaterial({ color: 0x38e8ff, fog: false });
   sbMineMat = new THREE.MeshBasicMaterial({ color: 0xff2a55, fog: false });
+  sbMinigunMat = new THREE.MeshBasicMaterial({ color: 0xffe45e, fog: false });
+  sbFreezeMat = new THREE.MeshBasicMaterial({ color: 0x99f2ff, fog: false });
+  shockwaveRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.7, 1.0, 40),
+    new THREE.MeshBasicMaterial({
+      color: 0x52f2ff,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
+  );
+  shockwaveRing.rotation.x = -Math.PI / 2;
+  shockwaveRing.position.y = 0.25;
+  shockwaveRing.visible = false;
+  scene.add(shockwaveRing);
   for (let i = 0; i < 60; i++) {
     const m = new THREE.Mesh(sbGeo, sbWhiteMat);
     m.visible = false;
@@ -1633,6 +1654,12 @@ export function triggerScreenShake(intensity = 0.6, duration = 0.35) {
   shakeTimer = Math.max(shakeTimer, duration);
 }
 
+export function triggerShockwaveRing(serverX, serverY) {
+  if (!shockwaveRing) return;
+  shockwaveRing.position.set(serverX * SCALE, 0.25, serverY * SCALE);
+  shockwaveAge = 0;
+}
+
 export function updateGift(gs, meshes, timeSec, dt = 0.016) {
   const [gx, gy, holderId, prot] = gs.g;
   const [ph, round] = gs.s;
@@ -1664,7 +1691,7 @@ export function updateGift(gs, meshes, timeSec, dt = 0.016) {
     const m = snowballPool[i];
     if (i < sbs.length) {
       const team = sbs[i][3] || 0;
-      const kind = sbs[i][4] || 0; // 0=bolt, 1=bomb, 2=rocket, 3=mine
+      const kind = sbs[i][4] || 0; // 0=bolt, 1=bomb, 2=rocket, 3=mine, 4=minigun, 5=freeze
       m.visible = true;
       if (kind === 1) {
         m.material = sbBombMat;
@@ -1679,6 +1706,14 @@ export function updateGift(gs, meshes, timeSec, dt = 0.016) {
         m.material = Math.floor(timeSec * 6 + i) % 2 === 0 ? sbMineMat : sbBombMat;
         m.scale.set(2.2, 0.75, 2.2);
         m.position.set(sbs[i][1] * SCALE, 0.35, sbs[i][2] * SCALE);
+      } else if (kind === 4) {
+        m.material = sbMinigunMat;
+        m.scale.setScalar(1.05);
+        m.position.set(sbs[i][1] * SCALE, 1.25, sbs[i][2] * SCALE);
+      } else if (kind === 5) {
+        m.material = sbFreezeMat;
+        m.scale.setScalar(2.15 + Math.sin(timeSec * 16 + i) * 0.25);
+        m.position.set(sbs[i][1] * SCALE, 1.40, sbs[i][2] * SCALE);
       } else {
         m.material = team === 1 ? sbRedMat : team === 2 ? sbGreenMat : sbWhiteMat;
         m.scale.setScalar(team ? 1.35 : 1.0);
@@ -1686,6 +1721,18 @@ export function updateGift(gs, meshes, timeSec, dt = 0.016) {
       }
     } else {
       m.visible = false;
+    }
+  }
+
+  if (shockwaveRing) {
+    if (shockwaveAge < 0.55) {
+      shockwaveAge += dt;
+      const u = Math.min(1, shockwaveAge / 0.55);
+      shockwaveRing.visible = true;
+      shockwaveRing.scale.setScalar(2 + u * 38);
+      shockwaveRing.material.opacity = (1 - u) * 0.85;
+    } else {
+      shockwaveRing.visible = false;
     }
   }
 

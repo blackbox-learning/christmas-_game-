@@ -16,12 +16,26 @@ NIGHT_EVENT_MSGS = {
 }
 
 
-WEAPON_IDS = {"blaster": 0, "bomb": 1, "shotgun": 2, "rocket": 3, "mine": 4}
+WEAPON_IDS = {
+    "blaster": 0,
+    "bomb": 1,
+    "shotgun": 2,
+    "rocket": 3,
+    "mine": 4,
+    "minigun": 5,
+    "freeze": 6,
+    "shockwave": 7,
+    "shield": 8,
+}
 WEAPON_LABELS = {
     "bomb": ("💣 Bomb Launcher", 3),
     "shotgun": ("💥 3-Way Spread Gun", 4),
     "rocket": ("🚀 Homing Snow-Rocket", 2),
     "mine": ("🪤 Present Landmine", 3),
+    "minigun": ("🔥 Candy Minigun", 12),
+    "freeze": ("❄️ Freeze Cannon", 3),
+    "shockwave": ("⚡ Shockwave EMP", 2),
+    "shield": ("🛡️ Magnet Shield", 2),
 }
 
 
@@ -305,6 +319,36 @@ class Room:
                     "until": now + self.cfg.team_mine_ttl_s,
                 })
                 self.next_sb_id += 1
+            elif weapon == "minigun":
+                p["throw_cd"] = now + self.cfg.team_minigun_cd_s
+                ang = math.atan2(uy, ux) + random.uniform(-0.06, 0.06)
+                ax, ay = math.cos(ang), math.sin(ang)
+                self.snowballs.append({
+                    "id": self.next_sb_id, "owner": pid, "team": team, "kind": 4,
+                    "dmg": self.cfg.team_minigun_dmg,
+                    "x": p["x"] + ax * 18.0, "y": p["y"] + ay * 18.0,
+                    "vx": ax * 1240.0, "vy": ay * 1240.0,
+                    "until": now + 0.85,
+                })
+                self.next_sb_id += 1
+            elif weapon == "freeze":
+                p["throw_cd"] = now + self.cfg.team_freeze_cd_s
+                self.snowballs.append({
+                    "id": self.next_sb_id, "owner": pid, "team": team, "kind": 5,
+                    "dmg": self.cfg.team_freeze_dmg,
+                    "x": p["x"] + ux * 20.0, "y": p["y"] + uy * 20.0,
+                    "vx": ux * self.cfg.team_freeze_speed, "vy": uy * self.cfg.team_freeze_speed,
+                    "until": now + 1.05,
+                })
+                self.next_sb_id += 1
+            elif weapon == "shockwave":
+                p["throw_cd"] = now + self.cfg.team_shockwave_cd_s
+                self._trigger_shockwave(pid, now)
+            elif weapon == "shield":
+                p["throw_cd"] = now + self.cfg.team_shield_cd_s
+                p["shield_until"] = now + self.cfg.team_shield_dur_s
+                p["boost_until"] = max(p["boost_until"], now + self.cfg.team_shield_dur_s)
+                self.emit_event(f'🛡️ {p["name"]} activated Magnet Shield!', "shield", p["x"], p["y"])
             else:
                 p["throw_cd"] = now + self.cfg.team_blaster_cd_s
                 self.snowballs.append({
@@ -359,6 +403,7 @@ class Room:
             p["carry"] = 0
             p["weapon"] = "blaster"
             p["ammo"] = 0
+            p["shield_until"] = 0.0
             p["respawn_at"] = 0.0
             p["ram_cd"] = 0.0
             p["stun_until"] = 0.0
@@ -557,6 +602,44 @@ class Room:
                     bg["ready_at"] = now + self.cfg.bonus_gift_respawn_s
                     break
 
+    def _trigger_shockwave(self, owner_id: int, now: float) -> None:
+        owner = self.players.get(owner_id)
+        if not owner:
+            return
+        bx, by = owner["x"], owner["y"]
+        owner_team = owner.get("team", 0)
+        zapped = 0
+        for pid, p in self.players.items():
+            if pid == owner_id or not p["online"] or p["spectator"] or now < p["stun_until"]:
+                continue
+            if self.mode == "team" and owner_team and p.get("team") == owner_team:
+                continue
+            dist = math.hypot(p["x"] - bx, p["y"] - by)
+            if dist > self.cfg.team_shockwave_r:
+                continue
+            if now < p.get("shield_until", 0.0):
+                continue
+            zapped += 1
+            ang = math.atan2(p["y"] - by, p["x"] - bx) if dist > 1.0 else random.uniform(0.0, math.tau)
+            p["bvx"] = p.get("bvx", 0.0) + math.cos(ang) * self.cfg.team_bumper_ram_bounce
+            p["bvy"] = p.get("bvy", 0.0) + math.sin(ang) * self.cfg.team_bumper_ram_bounce
+            p["slip_until"] = max(p["slip_until"], now + self.cfg.slip_dur_s)
+            if p.get("carry", 0) > 0 and owner.get("carry", 0) < self.cfg.team_carry_max:
+                p["carry"] -= 1
+                owner["carry"] += 1
+            p["hp"] = max(0, int(p.get("hp", self.cfg.team_max_hp)) - self.cfg.team_shockwave_dmg)
+            if p["hp"] <= 0:
+                self._spill_player_gifts(p)
+                p["stun_until"] = now + self.cfg.team_respawn_s
+                p["respawn_at"] = now + self.cfg.team_respawn_s
+                self._award_points(owner_id, self.cfg.team_ko_pts)
+        self.emit_event(
+            f'⚡ {owner["name"]} unleashed Shockwave EMP!' + (f' ({zapped} zapped!)' if zapped else ''),
+            "shockwave",
+            bx,
+            by,
+        )
+
     def _explode_at(
         self,
         bx: float,
@@ -577,6 +660,8 @@ class Room:
                 continue
             dist = math.hypot(p["x"] - bx, p["y"] - by)
             if dist > radius:
+                continue
+            if now < p.get("shield_until", 0.0):
                 continue
             hits += 1
             ang = math.atan2(p["y"] - by, p["x"] - bx) if dist > 1.0 else random.uniform(0.0, math.tau)
@@ -655,7 +740,7 @@ class Room:
 
             hit = False
             owner = self.players.get(sb["owner"])
-            extra_r = 18.0 if kind in (1, 2, 3) else 6.0 if self.mode == "team" else 0.0
+            extra_r = 18.0 if kind in (1, 2, 3, 5) else 6.0 if self.mode == "team" else 0.0
             hit_radius = self.cfg.snowball_radius + self.cfg.player_radius + extra_r
             for pid, p in self.players.items():
                 if pid == sb["owner"] or not p["online"] or p["spectator"] or now < p["stun_until"]:
@@ -665,6 +750,10 @@ class Room:
                 if math.hypot(p["x"] - sb["x"], p["y"] - sb["y"]) <= hit_radius:
                     owner_name = owner["name"] if owner else "Someone"
                     if self.mode == "team":
+                        if now < p.get("shield_until", 0.0):
+                            self.emit_event(f'🛡️ {p["name"]}\'s Shield blocked {owner_name}!', "shield", p["x"], p["y"])
+                            hit = True
+                            break
                         if kind == 1:
                             self._explode_at(sb["x"], sb["y"], sb["owner"], sb.get("team", 0), self.cfg.team_bomb_blast_r, self.cfg.team_bomb_dmg, now, "Bomb")
                             hit = True
@@ -675,6 +764,20 @@ class Room:
                             break
                         if kind == 3:
                             self._explode_at(sb["x"], sb["y"], sb["owner"], sb.get("team", 0), 175.0, self.cfg.team_mine_dmg, now, "Landmine")
+                            hit = True
+                            break
+                        if kind == 5:
+                            p["stun_until"] = max(p["stun_until"], now + self.cfg.team_freeze_stun_s)
+                            p["slip_until"] = now + 1.0
+                            p["hp"] = max(0, int(p.get("hp", self.cfg.team_max_hp)) - self.cfg.team_freeze_dmg)
+                            if p["hp"] <= 0:
+                                dropped = self._spill_player_gifts(p)
+                                p["stun_until"] = now + self.cfg.team_respawn_s
+                                p["respawn_at"] = now + self.cfg.team_respawn_s
+                                self._award_points(sb["owner"], self.cfg.team_ko_pts)
+                                self.emit_event(f'🥶💥 {owner_name} shattered {p["name"]}! (+{self.cfg.team_ko_pts})', "ko", p["x"], p["y"])
+                            else:
+                                self.emit_event(f'❄️ {owner_name} FROZE {p["name"]} solid!', "freeze_hit", p["x"], p["y"])
                             hit = True
                             break
 
@@ -877,6 +980,12 @@ class Room:
                 if a_dash or b_dash:
                     rammer, victim, rid = (pa, pb, aid) if a_dash else (pb, pa, bid)
                     rammer["ram_cd"] = now + 0.85
+                    if now < victim.get("shield_until", 0.0):
+                        sign = 1.0 if rammer is pa else -1.0
+                        rammer["bvx"] = -sign * nx * self.cfg.team_bumper_ram_bounce
+                        rammer["bvy"] = -sign * ny * self.cfg.team_bumper_ram_bounce
+                        self.emit_event(f'🛡️ {victim["name"]}\'s Shield deflected {rammer["name"]}!', "shield", victim["x"], victim["y"])
+                        continue
                     sign = 1.0 if rammer is pa else -1.0
                     victim["bvx"] = sign * nx * self.cfg.team_bumper_ram_bounce
                     victim["bvy"] = sign * ny * self.cfg.team_bumper_ram_bounce
@@ -928,7 +1037,7 @@ class Room:
                 if not p["online"] or p["spectator"] or now < p["stun_until"]:
                     continue
                 if math.hypot(p["x"] - wc["x"], p["y"] - wc["y"]) <= self.cfg.team_crate_pick_r:
-                    wkey = random.choice(("bomb", "shotgun", "rocket", "mine"))
+                    wkey = random.choice(tuple(WEAPON_LABELS.keys()))
                     wlabel, wammo = WEAPON_LABELS[wkey]
                     p["weapon"] = wkey
                     p["ammo"] = wammo
@@ -936,6 +1045,21 @@ class Room:
                     wc["x"], wc["y"] = self._team_gift_spot()
                     self.emit_event(f'❓ {p["name"]} got {wlabel} (x{wammo})!', "crate", p["x"], p["y"])
                     break
+
+        # Magnet Shield gift vacuum pulls nearby loose gifts toward shielded karts
+        for p in self.players.values():
+            if not p["online"] or p["spectator"] or now >= p.get("shield_until", 0.0):
+                continue
+            if p.get("carry", 0) >= self.cfg.team_carry_max:
+                continue
+            for g in self.team_gifts:
+                dx = p["x"] - g["x"]
+                dy = p["y"] - g["y"]
+                d = math.hypot(dx, dy)
+                if 1.0 < d <= self.cfg.team_magnet_r:
+                    pull = min(d, 520.0 * dt)
+                    g["x"] += (dx / d) * pull
+                    g["y"] += (dy / d) * pull
 
         # 4. Collect loose gifts into kart rack & deliver at home Team Base (with Combo Haul bonus!)
         remaining: list[dict] = []
@@ -1221,6 +1345,8 @@ class Room:
             flags |= 64
         if now < p["slip_until"]:
             flags |= 128
+        if now < p.get("shield_until", 0.0):
+            flags |= 256
         return flags
 
     def build_base_state(self, now: float) -> dict:

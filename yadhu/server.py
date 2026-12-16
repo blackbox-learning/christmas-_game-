@@ -210,6 +210,7 @@ async def ws_endpoint(ws: WebSocket):
             "ammo": 0,
             "bvx": 0.0,
             "bvy": 0.0,
+            "shield_until": 0.0,
             "respawn_at": 0.0,
             "ram_cd": 0.0,
             "stun_until": 0.0,

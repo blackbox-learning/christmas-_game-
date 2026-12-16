@@ -659,6 +659,10 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
         `💥 3-Way Gun (x${wAmmo})`,
         `🚀 Rocket (x${wAmmo})`,
         `🪤 Mine (x${wAmmo})`,
+        `🔥 Minigun (x${wAmmo})`,
+        `❄️ Freeze Ray (x${wAmmo})`,
+        `⚡ Shockwave (x${wAmmo})`,
+        `🛡️ Magnet Shield (x${wAmmo})`,
       ];
       const activeWeaponTxt = weaponNames[wId] || weaponNames[0];
 
@@ -694,6 +698,7 @@ export function updateHUD(gs, session, krampusDist, callbacks) {
       const flags = selfRow ? selfRow[5] || 0 : 0;
       const chips = [];
       if (isTeam && carry > 0) chips.push(`🎁 Carrying ${carry}/3 -> Deliver to Base!`);
+      if (flags & 256) chips.push("🛡️ Magnet Shield Active!");
       if (flags & 8) chips.push("❄️ Slippery Ice");
       if (flags & 16) chips.push("🌨️ Deep Snowdrift (Slow)");
       if (nearFire) chips.push("🔥 Bonfire Warmth (2x Stamina)");

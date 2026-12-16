@@ -430,6 +430,25 @@ export function playCratePickup() {
   [587.33, 739.99, 880, 1174.66].forEach((f, idx) => playTone(f, 0.22, 0.16, "triangle", idx * 0.045));
 }
 
+export function playMinigunShot() {
+  playTone(1180, 0.07, 0.13, "sawtooth", 0, 320);
+}
+
+export function playFreezeRay() {
+  playTone(1480, 0.22, 0.16, "sine", 0, 520);
+}
+
+export function playShockwave() {
+  if (!ctx || !mainBus || ctx.state !== "running") return;
+  playTone(620, 0.28, 0.24, "sawtooth", 0, 75);
+  playTone(980, 0.22, 0.18, "triangle", 0.02, 240);
+}
+
+export function playShieldOn() {
+  if (!ctx || !mainBus || ctx.state !== "running") return;
+  [440, 659.25, 880].forEach((f, idx) => playTone(f, 0.26, 0.16, "sine", idx * 0.05));
+}
+
 function playFootstep(onIce) {
   if (!ctx || !mainBus || ctx.state !== "running") return;
   ensureNoiseBuffer();
